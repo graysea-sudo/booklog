@@ -62,6 +62,10 @@ const Cloud = window.Cloud = {
     }
     return n;
   },
+  saveCats(list){
+    if (!state.user) return;
+    fb.setDoc(fb.doc(fs, 'users', state.user.uid), { cats: list }, { merge:true }).catch(e => console.warn('cats', e));
+  },
   onShow(v){ if (v === 'team') renderTeam(); if (v === 'set') renderAcct(); }
 };
 
@@ -118,7 +122,7 @@ async function enterGroup(gid){
   const g = await fb.getDoc(fb.doc(fs, 'groups', gid));
   if (!g.exists()) throw { message:'없는 그룹 코드입니다' };
   await fb.setDoc(fb.doc(fs, 'groups', gid, 'members', state.user.uid), { name: state.profile.name, joined: fb.serverTimestamp() });
-  await fb.setDoc(fb.doc(fs, 'users', state.user.uid), { name: state.profile.name, group: gid });
+  await fb.setDoc(fb.doc(fs, 'users', state.user.uid), { name: state.profile.name, group: gid }, { merge:true });
   state.profile.group = gid;
   state.group = { id: gid, ...g.data() };
   watchOwn(); watchGroup();
@@ -151,7 +155,7 @@ function renderAcct(msg){
       pendingName = name;
       const c = await fb.createUserWithEmailAndPassword(auth, ...v());
       await fb.updateProfile(c.user, { displayName: name });
-      await fb.setDoc(fb.doc(fs, 'users', c.user.uid), { name, group: '' });
+      await fb.setDoc(fb.doc(fs, 'users', c.user.uid), { name, group: '', cats: A.cats }, { merge:true });
       state.profile = { name, group:'' }; renderAcct(); renderTeam();
     });
     $('#aReset').onclick = () => run(async () => { await fb.sendPasswordResetEmail(auth, v()[0]); renderAcct('비밀번호 재설정 메일을 보냈습니다'); });
@@ -186,7 +190,7 @@ function renderAcct(msg){
   $('#gUp').onclick = () => run(async () => { const n = await Cloud.uploadAll(); renderAcct(`${n}건을 올렸습니다`); });
   $('#gLeave').onclick = () => run(async () => {
     await fb.deleteDoc(fb.doc(fs, 'groups', state.group.id, 'members', state.user.uid));
-    await fb.setDoc(fb.doc(fs, 'users', state.user.uid), { name, group: '' });
+    await fb.setDoc(fb.doc(fs, 'users', state.user.uid), { name, group: '' }, { merge:true });
     stopAll(); state.group = null; state.profile.group = ''; renderAcct('그룹에서 나왔습니다. 내 기록은 이 기기에 그대로 있어요.'); renderTeam();
   });
   $('#aOut').onclick = () => fb.signOut(auth);
@@ -269,6 +273,9 @@ async function boot(){
       try {
         const p = await fb.getDoc(fb.doc(fs, 'users', user.uid));
         state.profile = p.exists() ? p.data() : { name: pendingName || user.displayName || user.email.split('@')[0], group:'' };
+        // 항목(카테고리)은 사람마다 따로: 계정에 저장된 게 있으면 그걸 쓰고, 없으면 이 기기 것을 계정에 올림
+        if (Array.isArray(state.profile.cats) && state.profile.cats.length) A.setCats(state.profile.cats);
+        else Cloud.saveCats(A.cats);
         if (state.profile.group) {
           const g = await fb.getDoc(fb.doc(fs, 'groups', state.profile.group));
           if (g.exists()) { state.group = { id: g.id, ...g.data() }; watchOwn(); watchGroup(); }

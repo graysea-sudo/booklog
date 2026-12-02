@@ -29,7 +29,7 @@ function persist(){
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
   catch(e){ toast('저장에 실패했습니다: ' + e.message); return false; }
 }
-function saveCats(){ try { localStorage.setItem(CKEY, JSON.stringify(cats)); } catch {} }
+function saveCats(sync = true){ try { localStorage.setItem(CKEY, JSON.stringify(cats)); } catch {} if (sync && window.Cloud) window.Cloud.saveCats(cats); }
 const catById = id => cats.find(c => c.id === id) || { id, name: (db.records.find(r => r.cat === id) || {}).catName || '기타', kind:'time', color:'#c9b8a6' };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 const getKakaoKey = () => { try { return localStorage.getItem('booklog.kakao') || ''; } catch { return ''; } };
@@ -339,7 +339,7 @@ function renderRows(){
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
       <textarea data-f="memo" rows="2" placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
-  }).join('');
+  }).join('') + addCatHtml();
   renderChips();
 }
 function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자만 갱신
@@ -357,7 +357,7 @@ $('#rows').addEventListener('input', e => {
   refreshRow(el.dataset.c);
 });
 $('#rows').addEventListener('click', e => {
-  const btn = e.target.closest('button'); if (!btn) return;
+  const btn = e.target.closest('button'); if (!btn || !btn.closest('.cat')) return;
   const el = btn.closest('.cat'), id = el.dataset.c, r = rows[id], c = cats.find(x => x.id === id);
   if (btn.dataset.add) {
     const m = rowMin(r) + +btn.dataset.add; r.h = Math.floor(m/60); r.m = m%60; r.skip = false; dirty = true;
@@ -402,6 +402,36 @@ $('#pSave').onclick = () => {
   renderHome();
 };
 function renderHome(){ renderCal(); if (!dirty) loadRows(); renderRows(); }
+
+/* ---------- 항목 추가 (오늘 화면) ---------- */
+let addOpen = false, addColor = '';
+function addCatHtml(){
+  if (!addOpen) return `<button class="add-cat" id="addCatOpen">+ 항목 추가</button>`;
+  if (!addColor) addColor = PALETTE.find(p => !cats.some(c => c.color === p)) || PALETTE[cats.length % PALETTE.length];
+  return `<div class="add-form">
+    <div class="add-title">새 항목</div>
+    <input id="ncName" maxlength="12" placeholder="예: 수학, 과학책, 피아노">
+    <div class="kind-seg"><button data-kind="time" class="on">시간만 기록</button><button data-kind="book">책 고르기 포함</button></div>
+    <div class="swatches">${PALETTE.map(p => `<button class="sw${p===addColor?' on':''}" data-color="${p}" style="background:${p}" aria-label="색"></button>`).join('')}</div>
+    <div class="btn-row"><button id="ncCancel">취소</button><button class="primary" id="ncOk">추가</button></div></div>`;
+}
+$('#rows').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.id === 'addCatOpen') { addOpen = true; addColor = ''; renderRows(); $('#ncName').focus(); return; }
+  if (!t.closest('.add-form')) return;
+  if (t.dataset.kind) { t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); }
+  if (t.dataset.color) { addColor = t.dataset.color; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); }
+  if (t.id === 'ncCancel') { addOpen = false; renderRows(); }
+  if (t.id === 'ncOk') {
+    const name = $('#ncName').value.trim(); if (!name) return toast('항목 이름을 입력해 주세요');
+    if (cats.some(c => c.name === name)) return toast('같은 이름의 항목이 있어요');
+    const kind = $('.kind-seg .on').dataset.kind;
+    const c = { id: 'c' + Date.now().toString(36), name, kind, color: addColor };
+    cats.push(c); saveCats(); addOpen = false;
+    rows[c.id] = { h:'', m:'', memo:'', isbn:'', p1:'', p2:'', skip:false, saved:false };
+    renderRows(); toast(`"${name}" 항목을 추가했어요`);
+  }
+}, true);
 
 /* ---------- 책장 ---------- */
 function renderShelf(){
@@ -492,7 +522,8 @@ function renderStat(){
 
 /* ---------- 공유(Firebase) 연동용 ---------- */
 window.App = {
-  get db(){ return db; }, get cats(){ return cats; }, catById, persist, toast, esc, fmtMin, ymd, pad, show, coverHtml, shortMin,
+  get db(){ return db; }, get cats(){ return cats; },
+  setCats(list){ if (!Array.isArray(list) || !list.length) return; cats = list; saveCats(false); dirty = false; this.refresh(); if ((document.querySelector('.view.active')||{}).id === 'v-set') renderCatEdit(); }, catById, persist, toast, esc, fmtMin, ymd, pad, show, coverHtml, shortMin,
   refresh(){ const v = (document.querySelector('.view.active')||{}).id; renderStat(); if (v === 'v-home') renderHome(); if (v === 'v-books') renderShelf(); }
 };
 
