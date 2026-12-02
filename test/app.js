@@ -561,6 +561,23 @@ function showImage(blob){
   ov.onclick = e => { if (e.target === ov || e.target.closest('.x')) { ov.remove(); URL.revokeObjectURL(url); } };
   document.body.appendChild(ov);
 }
+// 이미지를 클립보드로 복사 (iOS 사파리는 누르는 순간 바로 write를 불러야 해서 Promise를 넘김)
+async function copyImage(){
+  if (dirty) return toast('먼저 "입력"을 눌러 저장해 주세요');
+  if (!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)) return toast('이 브라우저는 이미지 복사를 지원하지 않아요. "이미지 공유·저장"을 써 주세요');
+  const btn = $('#copyImg'), old = btn.textContent; btn.disabled = true; btn.textContent = '이미지 만드는 중…';
+  const make = dayImage(selDate).catch(() => dayImage(selDate, true));
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': make })]);
+    toast('이미지를 복사했어요. 글쓰기 화면에 붙여넣으세요');
+  } catch(e){
+    console.warn('copy image', e);
+    // 일부 브라우저는 Promise를 못 받음: 다 만든 뒤 다시 시도
+    try { const blob = await make; await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('이미지를 복사했어요. 글쓰기 화면에 붙여넣으세요'); }
+    catch(e2){ console.warn(e2); toast('이미지를 복사하지 못했어요. "이미지 공유·저장"을 써 주세요'); }
+  } finally { btn.disabled = false; btn.textContent = old; }
+}
+$('#copyImg').onclick = copyImage;
 $('#shareImg').onclick = shareImage;
 $('#copyText').onclick = copyText;
 window.__dayImage = dayImage; window.__dayText = dayText;
