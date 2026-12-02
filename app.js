@@ -10,7 +10,9 @@ const fmtMin = m => { m = +m || 0; const h = Math.floor(m/60), r = m%60; return 
 
 
 /* ---------- 저장소 ---------- */
-const KEY = 'booklog.v1', CKEY = 'booklog.cats';
+// 테스트 버전은 STORAGE_PREFIX로 실제 앱과 저장 공간을 분리
+const SP = window.STORAGE_PREFIX || '';
+const KEY = SP + 'booklog.v1', CKEY = SP + 'booklog.cats', KKEY = SP + 'booklog.kakao';
 let db = { books:{}, records:[] };
 const PALETTE = ['#f4a6b8','#f7b89c','#f5d98b','#a8d8c4','#a9c8ec','#c7b3e6','#e9a9d6','#c9b8a6'];
 const DEFAULT_CATS = [
@@ -33,7 +35,7 @@ function saveCats(sync = true){ try { localStorage.setItem(CKEY, JSON.stringify(
 const catById = id => cats.find(c => c.id === id) || { id, name: (db.records.find(r => r.cat === id) || {}).catName || '기타', kind:'time', color:'#c9b8a6' };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 // 개인 키(설정에서 입력)가 있으면 그걸, 없으면 앱 공용 키(app-config.js)를 사용
-const getKakaoKey = () => { let k = ''; try { k = localStorage.getItem('booklog.kakao') || ''; } catch {} return k || window.KAKAO_REST_KEY || ''; };
+const getKakaoKey = () => { let k = ''; try { k = localStorage.getItem(KKEY) || ''; } catch {} return k || window.KAKAO_REST_KEY || ''; };
 const DOW = '일월화수목금토';
 
 /* ---------- 공통 UI ---------- */
@@ -417,6 +419,152 @@ $('#pSave').onclick = () => {
 };
 function renderHome(){ renderCal(); if (!dirty) loadRows(); renderRows(); }
 
+/* ---------- 이 날 기록 공유 (이미지 / 글자) ---------- */
+// 화면에 보이는 그대로: 모든 항목을 순서대로, 기록 없으면 "미입력", 안함이면 "안 함"
+function dayData(date){
+  const d = new Date(date + 'T00:00');
+  const title = `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
+  const items = cats.map(c => {
+    const rs = recsOf(date, c.id), m = rs.reduce((a,r) => a + r.minutes, 0), r0 = rs[0] || {};
+    const b = r0.isbn ? db.books[r0.isbn] : null;
+    return { name: c.name, color: c.color, minutes: m, status: m ? fmtMin(m) : (r0.skip ? '안 함' : '미입력'),
+      book: m && b ? b : null, pages: m && (r0.p1 || r0.p2) ? `${r0.p1||'?'}~${r0.p2||'?'}쪽` : '', memo: m ? rs.map(r => r.memo).filter(Boolean).join('\n') : '' };
+  });
+  // 저장 안 된 다른 항목의 기록(지운 항목 등)도 합계에는 포함
+  const total = db.records.filter(r => r.date === date && r.minutes > 0).reduce((a,r) => a + r.minutes, 0);
+  return { title, items, total: fmtMin(total), totalMin: total };
+}
+function dayText(date){
+  const t = dayData(date);
+  const lines = [`[${t.title}]`];
+  for (const x of t.items) {
+    lines.push(`■ ${x.name} | ${x.status}`);
+    if (x.book) lines.push(`   《${x.book.title}》${x.book.authors ? ' (' + x.book.authors + ')' : ''}${x.pages ? ' ' + x.pages : ''}`);
+    if (x.memo) lines.push(`   ${x.memo.replace(/\n/g, ' ')}`);
+  }
+  lines.push(`합계 ${t.total}`);
+  return lines.join('\n');
+}
+async function copyText(){
+  if (dirty) return toast('먼저 "입력"을 눌러 저장해 주세요');
+  const text = dayText(selDate);
+  try { await navigator.clipboard.writeText(text); return toast('글자로 복사했어요. 글쓰기 화면에 붙여넣으세요'); } catch {}
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch {} ta.remove();
+  toast(ok ? '글자로 복사했어요' : '복사하지 못했어요');
+}
+
+// 표지 그림 불러오기 (다른 사이트 그림은 허용될 때만 그릴 수 있음)
+function loadImg(src){
+  return new Promise(res => {
+    if (!src) return res(null);
+    const img = new Image(); img.crossOrigin = 'anonymous'; img.referrerPolicy = 'no-referrer';
+    const t = setTimeout(() => res(null), 5000);
+    img.onload = () => { clearTimeout(t); res(img); }; img.onerror = () => { clearTimeout(t); res(null); };
+    img.src = src.replace(/^http:/, 'https:');
+  });
+}
+function wrapLines(ctx, text, maxW){
+  const out = [];
+  for (const para of String(text).split('\n')) {
+    let line = '';
+    for (const ch of para) { // 한글은 글자 단위로 줄바꿈
+      if (ctx.measureText(line + ch).width > maxW && line) { out.push(line); line = ch.trim() ? ch : ''; }
+      else line += ch;
+    }
+    out.push(line);
+  }
+  return out;
+}
+async function dayImage(date, noCovers){
+  const t = dayData(date);
+  const W = 1080, P = 48, FONT = '-apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  const C = { pink:'#ef8fa6', soft:'#fde3e9', line:'#f0d3d8', ink:'#4a3b3e', sub:'#9a8a8d', bg:'#fdf3f1', white:'#ffffff', off:'#bcaeb1' };
+  const covers = noCovers ? t.items.map(() => null) : await Promise.all(t.items.map(x => x.book ? loadImg(x.book.cover) : null));
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+  const innerW = W - P*2, bodyX = P + 28, bodyW = innerW - 56;
+  // 1차: 높이 계산, 2차: 그리기
+  const layout = draw => {
+    let y = P;
+    if (draw) { ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, cv.height); }
+    const card = (x, yy, w, h, fill) => { if (!draw) return; ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x, yy, w, h, 0); ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke(); };
+    // 날짜 띠
+    if (draw) { ctx.fillStyle = C.pink; ctx.beginPath(); ctx.roundRect(P, y, innerW, 110, [28, 28, 0, 0]); ctx.fill();
+      ctx.fillStyle = C.white; ctx.font = `bold 46px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t.title, W/2, y + 57); }
+    y += 110;
+    t.items.forEach((x, i) => {
+      const done = x.minutes > 0;
+      // 항목 | 시간
+      card(P, y, innerW/2, 88, C.soft); card(P + innerW/2, y, innerW/2, 88, C.white);
+      if (draw) {
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = x.color; ctx.beginPath(); ctx.arc(P + 38, y + 44, 11, 0, 7); ctx.fill();
+        ctx.fillStyle = C.ink; ctx.font = `600 38px ${FONT}`; ctx.fillText(x.name, P + 62, y + 46);
+        ctx.fillStyle = done ? C.ink : C.off; ctx.font = `${done ? 'bold' : '500'} 38px ${FONT}`; ctx.fillText(x.status, P + innerW/2 + 30, y + 46);
+      }
+      y += 88;
+      // 책 / 메모
+      if (x.book || x.memo) {
+        const top = y; let h = 28;
+        const img = covers[i], cw = 150, chh = 214;
+        let tx = bodyX, tw = bodyW;
+        if (x.book) { tx = bodyX + cw + 30; tw = bodyW - cw - 30; }
+        ctx.font = `bold 36px ${FONT}`; const tl = x.book ? wrapLines(ctx, x.book.title, tw) : [];
+        ctx.font = `30px ${FONT}`; const al = x.book ? wrapLines(ctx, [x.book.authors, x.pages].filter(Boolean).join(' · '), tw) : [];
+        ctx.font = `30px ${FONT}`; const ml = x.memo ? wrapLines(ctx, x.memo, x.book ? tw : bodyW) : [];
+        const textH = tl.length*48 + al.length*42 + (ml.length ? 12 + ml.length*42 : 0);
+        h += Math.max(x.book ? chh : 0, textH) + 28;
+        card(P, top, innerW, h, C.white);
+        if (draw) {
+          if (x.book) {
+            if (img) { const r = Math.min(cw / img.width, chh / img.height), dw = img.width*r, dh = img.height*r; ctx.drawImage(img, bodyX + (cw-dw)/2, top + 28, dw, dh); }
+            else { ctx.fillStyle = C.soft; ctx.fillRect(bodyX, top + 28, cw, chh); ctx.fillStyle = C.sub; ctx.font = `28px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('책', bodyX + cw/2, top + 28 + chh/2); ctx.textAlign = 'left'; }
+          }
+          let ty = top + 28; ctx.textBaseline = 'top';
+          ctx.fillStyle = C.ink; ctx.font = `bold 36px ${FONT}`; for (const l of tl) { ctx.fillText(l, tx, ty); ty += 48; }
+          ctx.fillStyle = C.sub; ctx.font = `30px ${FONT}`; for (const l of al) { ctx.fillText(l, tx, ty); ty += 42; }
+          if (ml.length) { ty += 12; ctx.fillStyle = C.ink; for (const l of ml) { ctx.fillText(l, tx, ty); ty += 42; } }
+        }
+        y += h;
+      }
+    });
+    // 합계
+    card(P, y, innerW/2, 92, C.soft); card(P + innerW/2, y, innerW/2, 92, C.white);
+    if (draw) { ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = C.ink; ctx.font = `bold 38px ${FONT}`; ctx.fillText('합계', P + 30, y + 48);
+      ctx.fillStyle = '#e7798a'; ctx.fillText(t.total, P + innerW/2 + 30, y + 48);
+      ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'right'; ctx.fillText('오늘의책장', W - P, y + 92 + 40); }
+    y += 92 + 80;
+    return y;
+  };
+  cv.width = W; cv.height = layout(false);
+  layout(true);
+  return await new Promise((res, rej) => { try { cv.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/png'); } catch(e){ rej(e); } });
+}
+async function shareImage(){
+  if (dirty) return toast('먼저 "입력"을 눌러 저장해 주세요');
+  const btn = $('#shareImg'); btn.disabled = true; const old = btn.textContent; btn.textContent = '이미지 만드는 중…';
+  try {
+    let blob; try { blob = await dayImage(selDate); } catch { blob = await dayImage(selDate, true); } // 표지 때문에 실패하면 표지 없이
+    const file = new File([blob], `오늘의책장-${selDate}.png`, { type:'image/png' });
+    if (navigator.canShare && navigator.canShare({ files:[file] })) {
+      try { await navigator.share({ files:[file] }); return; } catch(e){ if (e.name === 'AbortError') return; }
+    }
+    showImage(blob);
+  } catch(e){ console.warn(e); toast('이미지를 만들지 못했어요'); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+// 공유가 안 되는 브라우저: 이미지를 띄워서 길게 눌러 저장
+function showImage(blob){
+  const url = URL.createObjectURL(blob);
+  const ov = document.createElement('div'); ov.className = 'sheet';
+  ov.innerHTML = `<div class="sheet-box"><div class="sheet-head"><b>이미지를 길게 눌러 저장하세요</b><button class="x" aria-label="닫기">✕</button></div><img src="${url}" alt="" style="width:100%;border-radius:12px"></div>`;
+  ov.onclick = e => { if (e.target === ov || e.target.closest('.x')) { ov.remove(); URL.revokeObjectURL(url); } };
+  document.body.appendChild(ov);
+}
+$('#shareImg').onclick = shareImage;
+$('#copyText').onclick = copyText;
+window.__dayImage = dayImage; window.__dayText = dayText;
+
 /* ---------- 항목 추가 (오늘 화면) ---------- */
 let addOpen = false, addColor = '';
 function addCatHtml(){
@@ -534,7 +682,7 @@ $('#catAdd').onclick = () => {
 
 /* ---------- 설정 / 백업 ---------- */
 $('#kakaoKey').value = getKakaoKey();
-$('#saveKey').onclick = () => { try { localStorage.setItem('booklog.kakao', $('#kakaoKey').value.trim()); toast('저장했습니다'); } catch(e){ toast(e.message); } };
+$('#saveKey').onclick = () => { try { localStorage.setItem(KKEY, $('#kakaoKey').value.trim()); toast('저장했습니다'); } catch(e){ toast(e.message); } };
 $('#exportBtn').onclick = async () => {
   const json = JSON.stringify({...db, cats}, null, 1);
   const name = `booklog-backup-${ymd(new Date())}.json`;
@@ -573,5 +721,5 @@ window.App = {
 /* ---------- 시작 ---------- */
 load();
 renderHome();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+if (!window.IS_TEST && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();

@@ -181,3 +181,11 @@ label input{color:var(--ink)}
 .swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .swatches .sw{width:32px;height:32px;min-height:0;padding:0;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line)}
 .swatches .sw.on{box-shadow:0 0 0 2px var(--ink)}
+
+
+.copy-day{display:flex;width:100%;margin-top:14px;min-height:50px;font-size:16px;font-weight:600;color:var(--pink);border:1.5px solid var(--pink);background:var(--card)}
+.hint.center{text-align:center;font-size:12px}
+
+.share-row{display:flex;gap:8px;margin-top:14px}.share-row .copy-day{margin:0;flex:1}
+.copy-day.primary{background:var(--pink);color:#fff}
+
