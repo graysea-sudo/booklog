@@ -350,7 +350,9 @@ function renderRows(){
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
       ${b ? `<div class="mini-book">${coverHtml(b)}<div style="flex:1"><div class="bt">${esc(b.title)}</div><div class="bm">${esc(b.authors||'')}</div>
-        <div class="pages"><input data-f="p1" inputmode="numeric" value="${esc(r.p1)}" placeholder="시작">~<input data-f="p2" inputmode="numeric" value="${esc(r.p2)}" placeholder="끝">쪽</div></div>
+        <div class="pages"><input data-f="p1" inputmode="numeric" value="${esc(r.p1)}" placeholder="시작">~<input data-f="p2" inputmode="numeric" value="${esc(r.p2)}" placeholder="끝">쪽</div>
+        ${isEnglishBook(b) ? `<div class="level"><label>Lexile<input data-lv="lexile" value="${esc(b.lexile||'')}" placeholder="예: 520L" autocapitalize="characters"></label><label>AR<input data-lv="ar" inputmode="decimal" value="${esc(b.ar||'')}" placeholder="예: 3.2"></label>
+          <a href="${esc(levelSearchUrl(b))}" target="_blank" rel="noopener">찾아보기</a></div>` : ''}</div>
         <button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>` : ''}
       <textarea data-f="memo" rows="2" placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
@@ -364,6 +366,13 @@ function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자�
   el.querySelector('[data-act=skip]').classList.toggle('on', r.skip);
   renderChips();
 }
+// 영어책 난이도(Lexile, AR): 책 정보에 바로 저장
+$('#rows').addEventListener('input', e => {
+  const lv = e.target.dataset.lv; if (!lv) return;
+  const el = e.target.closest('.cat'), r = rows[el.dataset.c], b = r && db.books[r.isbn]; if (!b) return;
+  b[lv] = e.target.value.trim().toUpperCase().slice(0, 12); persist();
+  if (window.Cloud && window.Cloud.bookChanged) window.Cloud.bookChanged(b.isbn);
+});
 $('#rows').addEventListener('input', e => {
   const f = e.target.dataset.f, el = e.target.closest('.cat'); if (!f || !el) return;
   const r = rows[el.dataset.c]; r[f] = e.target.value; dirty = true;
@@ -417,6 +426,12 @@ $('#pSave').onclick = () => {
 };
 function renderHome(){ renderCal(); if (!dirty) loadRows(); renderRows(); }
 
+/* ---------- 영어책 난이도 ---------- */
+const isEnglishBook = b => b && b.title && !/[\uAC00-\uD7A3]/.test(b.title);
+// Lexile/AR은 공개 API가 없어서, 책 제목으로 검색한 결과를 열어 보고 직접 적는 방식
+const levelSearchUrl = b => 'https://www.google.com/search?q=' + encodeURIComponent(`"${b.title}" ${(b.authors||'').split(',')[0]} lexile AR level`);
+const levelBadge = b => [b.lexile ? 'Lexile ' + b.lexile : '', b.ar ? 'AR ' + b.ar : ''].filter(Boolean).join(' · ');
+
 /* ---------- 항목 추가 (오늘 화면) ---------- */
 let addOpen = false, addColor = '';
 function addCatHtml(){
@@ -457,6 +472,7 @@ function renderShelf(){
     .sort((a,b) => stats[b.isbn].last.localeCompare(stats[a.isbn].last));
   $('#shelf').innerHTML = list.length ? list.map(b => { const s = stats[b.isbn]; return `<li>${coverHtml(b)}
     <div class="info"><div class="t">${esc(b.title)}</div><div class="s">${esc(b.authors||'')}</div>
+    ${levelBadge(b) ? `<div class="lv-badge">${esc(levelBadge(b))}</div>` : ''}
     <div class="s">${s.n}회 · 총 ${fmtMin(s.m)}</div><div class="s">${s.first}${s.first!==s.last?' ~ '+s.last:''}</div>
     <div class="acts"><button data-isbn="${esc(b.isbn)}">오늘 이어서 읽기</button></div></div></li>`; }).join('')
     : `<li class="empty" style="display:block;border:0;background:none">${q?'검색 결과가 없습니다.':'아직 기록한 책이 없습니다.'}</li>`;
@@ -565,7 +581,7 @@ function renderStat(){
 
 /* ---------- 공유(Firebase) 연동용 ---------- */
 window.App = {
-  get db(){ return db; }, get cats(){ return cats; },
+  get db(){ return db; }, levelBadge, get cats(){ return cats; },
   setCats(list){ if (!Array.isArray(list) || !list.length) return; cats = list; saveCats(false); dirty = false; this.refresh(); if ((document.querySelector('.view.active')||{}).id === 'v-set') renderCatEdit(); }, catById, persist, toast, esc, fmtMin, ymd, pad, show, coverHtml, shortMin,
   refresh(){ const v = (document.querySelector('.view.active')||{}).id; renderStat(); if (v === 'v-home') renderHome(); if (v === 'v-books') renderShelf(); }
 };
