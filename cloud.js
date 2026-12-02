@@ -28,13 +28,15 @@ const errMsg = e => ERR[e && e.code] || (e && e.message) || String(e);
 /* ---------- 기록 변환 ---------- */
 function toRemote(rec){
   const db = A.db, out = {};
-  for (const k of ['id','type','date','minutes','memo','created','isbn','p1','p2','subject','cat','catName'])
+  for (const k of ['id','type','date','minutes','memo','created','isbn','p1','p2','subject','cat','catName','books'])
     if (rec[k] !== undefined && rec[k] !== null) out[k] = rec[k];
   out.minutes = Math.round(+out.minutes || 0);
   if (rec.type === 'book' && rec.isbn) {
     const b = db.books[rec.isbn] || {};
     out.book = { title:b.title||'', authors:b.authors||'', publisher:b.publisher||'', cover:b.cover||'', pubDate:b.pubDate||'' };
   }
+  if (Array.isArray(rec.books)) out.books = rec.books.map(x => { const b = db.books[x.isbn] || {};
+    return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', title:b.title||'', authors:b.authors||'', cover:b.cover||'' }; });
   out.uid = state.user.uid;
   out.name = state.profile && state.profile.name || '';
   out.updated = fb.serverTimestamp();
@@ -81,6 +83,7 @@ function watchOwn(){
       const i = db.records.findIndex(x => x.id === id);
       const { uid, name, book, updated, ...rec } = r; rec.synced = true;
       if (book && rec.isbn && !db.books[rec.isbn]) db.books[rec.isbn] = { isbn:rec.isbn, ...book };
+      if (Array.isArray(rec.books)) { for (const x of rec.books) if (x.isbn && !db.books[x.isbn]) db.books[x.isbn] = { isbn:x.isbn, title:x.title, authors:x.authors, cover:x.cover }; rec.books = rec.books.map(x => ({ isbn:x.isbn, p1:x.p1, p2:x.p2 })); }
       if (i < 0) { db.records.push(rec); changed = true; }
       else if (!db.records[i].synced || JSON.stringify({...db.records[i], synced:true}) !== JSON.stringify(rec)) {
         if (!snap.metadata.hasPendingWrites) { db.records[i] = rec; changed = true; }
@@ -245,10 +248,11 @@ function renderTeam(){
   $('#tDayList').innerHTML = day.length ? day.map(r => {
     const b = r.book || {}, color = (A.cats.find(x => x.id === r.cat) || {}).color || (r.type === 'book' ? '#f4a6b8' : '#a8d8c4');
     const label = r.catName || (r.type === 'book' ? '독서' : '공부');
-    const pic = r.book && b.title ? A.coverHtml(b) : '';
-    const parts = [fmtMin(r.minutes)]; if (r.p1 || r.p2) parts.push(`${r.p1||'?'}~${r.p2||'?'}쪽`);
+    const list = Array.isArray(r.books) && r.books.length ? r.books : (r.book && b.title ? [{ ...b, p1:r.p1, p2:r.p2 }] : []);
+    const pic = list[0] ? A.coverHtml(list[0]) : '';
+    const parts = [fmtMin(r.minutes)]; if (list.length === 1 && (list[0].p1 || list[0].p2)) parts.push(`${list[0].p1||'?'}~${list[0].p2||'?'}쪽`); if (list.length > 1) parts.push(`${list.length}권`);
     return `<li>${pic}<div class="info"><div class="s"><span class="who">${esc(nameOf(r))}</span></div>
-      <div class="t"><span class="tag" style="background:${esc(color)}">${esc(label)}</span>${esc(b.title || '')}</div>
+      <div class="t"><span class="tag" style="background:${esc(color)}">${esc(label)}</span>${esc(list.map(x => x.title).filter(Boolean).join(', '))}</div>
       <div class="s">${esc(parts.join(' · '))}</div>${r.memo?`<div class="memo">${esc(r.memo)}</div>`:''}</div></li>`;
   }).join('') : '<li class="empty" style="display:block;border:0;background:none">이 날의 기록이 없습니다.</li>';
 }
