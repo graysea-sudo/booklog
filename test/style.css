@@ -191,5 +191,3 @@ main{padding-top:calc(var(--safe-t) + 36px)}
 .share-row{display:flex;gap:8px;margin-top:14px}.share-row .copy-day{margin:0;flex:1}
 .copy-day.primary{background:var(--pink);color:#fff}
 
-#copyImg{margin-top:14px}
-.share-row{margin-top:8px}
