@@ -332,12 +332,12 @@ function renderRows(){
     return `<div class="cat${r.skip?' skipped off':''}" data-c="${esc(c.id)}">
       <div class="cat-head"><i style="background:${esc(c.color)}"></i><b>${esc(c.name)} <span class="st">${esc(statusOf(c))}</span></b>
         ${c.kind==='book' ? `<button data-act="scan" aria-label="바코드 스캔">${ICON_CAM}</button><button data-act="find" aria-label="책 검색">${ICON_FIND}</button>` : ''}</div>
-      ${b ? `<div class="mini-book">${coverHtml(b)}<div style="flex:1"><div class="bt">${esc(b.title)}</div><div class="bm">${esc(b.authors||'')}</div>
-        <div class="pages"><input data-f="p1" inputmode="numeric" value="${esc(r.p1)}" placeholder="시작">~<input data-f="p2" inputmode="numeric" value="${esc(r.p2)}" placeholder="끝">쪽</div></div>
-        <button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>` : ''}
       <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
+      ${b ? `<div class="mini-book">${coverHtml(b)}<div style="flex:1"><div class="bt">${esc(b.title)}</div><div class="bm">${esc(b.authors||'')}</div>
+        <div class="pages"><input data-f="p1" inputmode="numeric" value="${esc(r.p1)}" placeholder="시작">~<input data-f="p2" inputmode="numeric" value="${esc(r.p2)}" placeholder="끝">쪽</div></div>
+        <button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>` : ''}
       <textarea data-f="memo" rows="2" placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
   renderChips();
