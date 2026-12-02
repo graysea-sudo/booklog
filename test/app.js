@@ -365,7 +365,6 @@ function renderRows(){
         return `<div class="mini-book" data-bi="${bi}">${coverHtml(b)}<div style="flex:1"><div class="bt">${esc(b.title)}</div><div class="bm">${esc(b.authors||'')}</div>
         <div class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</div></div>
         <button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`; }).join('')}
-      ${c.kind==='book' && r.books.length ? `<div class="more-book"><button data-act="scan">${ICON_CAM} 한 권 더 스캔</button><button data-act="find">${ICON_FIND} 한 권 더 찾기</button></div>` : ''}
       <textarea data-f="memo" rows="2" placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
   renderChips();
