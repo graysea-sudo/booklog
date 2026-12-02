@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>책갈피 - 독서·공부 기록</title>
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="책갈피">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="title">달력</h1>
+</header>
+
+<main>
+  <!-- 달력 -->
+  <section id="v-cal" class="view active">
+    <div class="cal-head">
+      <button class="icon" id="prevM" aria-label="이전 달">‹</button>
+      <div class="cal-title" id="calTitle"></div>
+      <button class="icon" id="nextM" aria-label="다음 달">›</button>
+    </div>
+    <div class="cal-sum" id="calSum"></div>
+    <div class="cal-grid wk"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="legend"><i class="dot book"></i>독서 <i class="dot study"></i>공부</div>
+    <h2 class="day-title" id="dayTitle"></h2>
+    <ul class="recs" id="dayList"></ul>
+  </section>
+
+  <!-- 기록 -->
+  <section id="v-add" class="view">
+    <div class="seg" role="tablist">
+      <button class="on" data-type="book">독서</button>
+      <button data-type="study">공부</button>
+    </div>
+
+    <div id="bookPart">
+      <button class="primary big" id="scanBtn">바코드 스캔해서 책 찾기</button>
+      <div class="row">
+        <input id="isbnIn" inputmode="numeric" placeholder="ISBN 직접 입력 (13자리)" maxlength="17">
+        <button id="isbnGo">조회</button>
+      </div>
+      <label class="photo-btn">사진으로 바코드 읽기
+        <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+      </label>
+      <div id="lookupMsg" class="msg"></div>
+      <div id="bookCard" class="book-card" hidden></div>
+    </div>
+
+    <form id="recForm" autocomplete="off">
+      <div id="studyPart" hidden>
+        <label>과목 / 내용<input id="fSubject" list="subjects" placeholder="예: 정보처리기사, 영어"></label>
+        <datalist id="subjects"></datalist>
+      </div>
+      <label>날짜<input type="date" id="fDate" required></label>
+      <div class="two">
+        <label>시작 시각<input type="time" id="fStart"></label>
+        <label>종료 시각<input type="time" id="fEnd"></label>
+      </div>
+      <label>읽은/공부한 시간
+        <div class="dur">
+          <input type="number" id="fH" min="0" max="23" inputmode="numeric" placeholder="0"><span>시간</span>
+          <input type="number" id="fM" min="0" max="59" inputmode="numeric" placeholder="0"><span>분</span>
+        </div>
+      </label>
+      <div class="timer">
+        <span id="tDisp">00:00:00</span>
+        <button type="button" id="tBtn">타이머 시작</button>
+        <button type="button" id="tReset" class="ghost">초기화</button>
+      </div>
+      <div class="two" id="pagePart">
+        <label>시작 쪽<input type="number" id="fP1" min="0" inputmode="numeric"></label>
+        <label>끝 쪽<input type="number" id="fP2" min="0" inputmode="numeric"></label>
+      </div>
+      <label>메모<textarea id="fMemo" rows="3" placeholder="인상 깊은 구절, 느낀 점 등"></textarea></label>
+      <button type="submit" class="primary big" id="saveBtn">저장</button>
+      <button type="button" class="ghost" id="cancelEdit" hidden>수정 취소</button>
+    </form>
+  </section>
+
+  <!-- 책장 -->
+  <section id="v-books" class="view">
+    <input id="bookSearch" type="search" placeholder="제목·저자 검색">
+    <ul class="shelf" id="shelf"></ul>
+  </section>
+
+  <!-- 설정 -->
+  <section id="v-set" class="view">
+    <h2>책 정보 조회</h2>
+    <p class="hint">국내 도서는 카카오 책 검색이 가장 정확합니다. <a href="https://developers.kakao.com" target="_blank" rel="noopener">Kakao Developers</a>에서 앱을 만들고 REST API 키를 넣으면 먼저 카카오로 조회합니다. 비워 두면 Google Books, Open Library 순으로 조회합니다.</p>
+    <label>카카오 REST API 키<input id="kakaoKey" autocomplete="off" spellcheck="false"></label>
+    <button id="saveKey">키 저장</button>
+
+    <h2>백업</h2>
+    <p class="hint">모든 기록은 이 기기의 브라우저 안에만 저장됩니다. 앱을 지우거나 사파리 데이터를 지우면 사라지니 가끔 백업해 두세요.</p>
+    <button id="exportBtn">백업 파일 내보내기</button>
+    <label class="photo-btn">백업 파일 불러오기<input type="file" id="importIn" accept="application/json,.json" hidden></label>
+    <div id="setMsg" class="msg"></div>
+
+    <h2>정보</h2>
+    <p class="hint" id="stat"></p>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-v="cal" class="on">달력</button>
+  <button data-v="add">기록</button>
+  <button data-v="books">책장</button>
+  <button data-v="set">설정</button>
+</nav>
+
+<!-- 스캐너 -->
+<div id="scanner" hidden>
+  <video id="video" playsinline muted></video>
+  <div class="frame"></div>
+  <p class="scan-hint">책 뒷면의 ISBN 바코드(978/979로 시작)를 네모 안에 맞춰 주세요</p>
+  <button id="scanClose" class="primary">닫기</button>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="zxing.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
