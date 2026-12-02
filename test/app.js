@@ -745,5 +745,5 @@ window.App = {
 /* ---------- 시작 ---------- */
 load();
 renderHome();
-if (!window.IS_TEST && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{}); // 테스트 폴더에서는 test/sw.js
 })();
