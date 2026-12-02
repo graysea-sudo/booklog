@@ -8,35 +8,48 @@ const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const fmtMin = m => { m = +m || 0; const h = Math.floor(m/60), r = m%60; return h ? (r ? `${h}시간 ${r}분` : `${h}시간`) : `${r}분`; };
 
+
 /* ---------- 저장소 ---------- */
-const KEY = 'booklog.v1';
+const KEY = 'booklog.v1', CKEY = 'booklog.cats';
 let db = { books:{}, records:[] };
+const PALETTE = ['#f4a6b8','#f7b89c','#f5d98b','#a8d8c4','#a9c8ec','#c7b3e6','#e9a9d6','#c9b8a6'];
+const DEFAULT_CATS = [
+  { id:'kbook', name:'한글책', kind:'book', color:'#f4a6b8' },
+  { id:'ebook', name:'영어책', kind:'book', color:'#f7b89c' },
+  { id:'study', name:'공부', kind:'time', color:'#a8d8c4' }
+];
+let cats = DEFAULT_CATS.map(c => ({...c}));
 function load(){
-  try { const raw = localStorage.getItem(KEY); if (raw) db = Object.assign({books:{},records:[]}, JSON.parse(raw)); }
-  catch(e){ console.warn(e); }
+  try { const raw = localStorage.getItem(KEY); if (raw) db = Object.assign({books:{},records:[]}, JSON.parse(raw)); } catch(e){ console.warn(e); }
+  try { const c = JSON.parse(localStorage.getItem(CKEY) || 'null'); if (Array.isArray(c) && c.length) cats = c; } catch {}
+  // 예전 버전 기록(항목 없음) → 기본 항목으로
+  for (const r of db.records) if (!r.cat) { r.cat = r.type === 'study' ? 'study' : 'kbook'; r.catName = catById(r.cat).name; }
 }
 function persist(){
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
   catch(e){ toast('저장에 실패했습니다: ' + e.message); return false; }
 }
+function saveCats(){ try { localStorage.setItem(CKEY, JSON.stringify(cats)); } catch {} }
+const catById = id => cats.find(c => c.id === id) || { id, name: (db.records.find(r => r.cat === id) || {}).catName || '기타', kind:'time', color:'#c9b8a6' };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 const getKakaoKey = () => { try { return localStorage.getItem('booklog.kakao') || ''; } catch { return ''; } };
+const DOW = '일월화수목금토';
 
 /* ---------- 공통 UI ---------- */
 let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(()=>t.hidden = true, 2400); }
-const TITLES = {cal:'오늘의책장', add:'기록하기', team:'함께', books:'책장', set:'설정'};
 function show(v){
   $$('.view').forEach(e => e.classList.toggle('active', e.id === 'v-'+v));
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  $('#title').textContent = v === 'add' && editingId ? '기록 수정' : TITLES[v];
-  if (v === 'cal') renderCal();
+  if (v === 'home') renderHome();
   if (v === 'books') renderShelf();
-  if (v === 'set') renderStat();
+  if (v === 'set') { renderCatEdit(); renderStat(); }
   if (window.Cloud) window.Cloud.onShow(v);
   window.scrollTo(0,0);
 }
 $$('.tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
+const coverHtml = (b, cls='cover') => b && b.cover ? `<img class="${cls}" src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="${cls}">책</div>`;
+const shortMin = t => t >= 60 ? Math.floor(t/60)+'h'+(t%60 ? t%60+'m' : '') : t+'m';
 
 /* ---------- ISBN ---------- */
 function normIsbn(s){
@@ -87,58 +100,8 @@ async function lookup(isbn){
   return null;
 }
 
-/* ---------- 기록 화면 ---------- */
-let recType = 'book', curBook = null, editingId = null;
-$$('.seg button').forEach(b => b.onclick = () => setType(b.dataset.type));
-function setType(t){
-  recType = t;
-  $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.type === t));
-  $('#bookPart').hidden = t !== 'book';
-  $('#studyPart').hidden = t !== 'study';
-  $('#pagePart').hidden = t !== 'book';
-}
-function setMsg(text, err){ const m = $('#lookupMsg'); m.textContent = text; m.classList.toggle('err', !!err); }
 
-function renderBookCard(){
-  const c = $('#bookCard');
-  if (!curBook) { c.hidden = true; c.innerHTML = ''; return; }
-  c.hidden = false;
-  const img = curBook.cover ? `<img src="${esc(curBook.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="cover">표지 없음</div>`;
-  if (curBook.manual) {
-    c.innerHTML = `${img}<div style="flex:1">
-      <div class="bm">${isRealIsbn(curBook.isbn) ? 'ISBN '+esc(curBook.isbn)+' · ' : ''}책 정보를 직접 입력해 주세요</div>
-      <input id="mTitle" placeholder="제목" value="${esc(curBook.title||'')}">
-      <input id="mAuthor" placeholder="저자" value="${esc(curBook.authors||'')}">
-      <input id="mPub" placeholder="출판사" value="${esc(curBook.publisher||'')}"></div>`;
-    $('#mTitle').oninput = e => curBook.title = e.target.value.trim();
-    $('#mAuthor').oninput = e => curBook.authors = e.target.value.trim();
-    $('#mPub').oninput = e => curBook.publisher = e.target.value.trim();
-  } else {
-    const read = db.records.filter(r => r.isbn === curBook.isbn);
-    const tot = read.reduce((a,r)=>a+(+r.minutes||0),0);
-    c.innerHTML = `${img}<div style="flex:1">
-      <div class="bt">${esc(curBook.title)}</div>
-      <div class="bm">${esc(curBook.authors)}</div>
-      <div class="bm">${esc([curBook.publisher, curBook.pubDate].filter(Boolean).join(' · '))}</div>
-      <div class="bm">${isRealIsbn(curBook.isbn) ? 'ISBN '+esc(curBook.isbn) : '직접 입력한 책'}${curBook.pages ? ' · '+esc(curBook.pages)+'쪽' : ''}</div>
-      ${read.length ? `<div class="bm">지금까지 ${read.length}회, 총 ${fmtMin(tot)} 읽음</div>` : ''}</div>`;
-    const last = read.sort((a,b)=>b.date.localeCompare(a.date))[0];
-    if (last && last.p2 && !$('#fP1').value && !editingId) $('#fP1').value = last.p2;
-  }
-}
-async function handleIsbn(raw){
-  const isbn = normIsbn(raw);
-  if (!validIsbn13(isbn)) { setMsg('올바른 ISBN이 아닙니다: ' + raw, true); return; }
-  $('#isbnIn').value = isbn; $('#results').innerHTML = '';
-  setMsg('책 정보를 찾는 중…');
-  const b = await lookup(isbn);
-  if (b) { curBook = b; setMsg(''); }
-  else { curBook = { isbn, title:'', authors:'', publisher:'', cover:'', manual:true }; setMsg('온라인에서 책 정보를 찾지 못했습니다. 아래에 직접 입력해 주세요.', true); }
-  renderBookCard();
-}
-const isRealIsbn = k => /^97[89]\d{10}$/.test(k||'');
-
-/* ---------- 제목으로 찾기 / 직접 입력 ---------- */
+/* ---------- 제목 검색 ---------- */
 async function titleFromKakao(q){
   const key = getKakaoKey(); if (!key) return null;
   const j = await fetchJson('https://dapi.kakao.com/v3/search/book?target=title&size=15&query='+encodeURIComponent(q), {headers:{Authorization:'KakaoAK '+key}});
@@ -151,51 +114,6 @@ async function titleFromGoogle(q){
     return { isbn: i13 ? i13.identifier : i10 ? normIsbn(i10.identifier) : '', title:[v.title, v.subtitle].filter(Boolean).join(' : '), authors:(v.authors||[]).join(', '), publisher:v.publisher||'', pubDate:v.publishedDate||'', cover:((v.imageLinks||{}).thumbnail||'').replace(/^http:/,'https:'), pages:v.pageCount||null };
   });
 }
-let results = [];
-function manualKey(){ return 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
-function pickBook(b){
-  if (!b.isbn || !isRealIsbn(b.isbn)) b.isbn = b.isbn && db.books[b.isbn] ? b.isbn : manualKey();
-  curBook = db.books[b.isbn] || b;
-  $('#results').innerHTML = ''; setMsg(''); renderBookCard();
-  $('#bookCard').scrollIntoView({behavior:'smooth', block:'center'});
-}
-function startManual(title){
-  curBook = { isbn: manualKey(), title: title||'', authors:'', publisher:'', cover:'', manual:true };
-  $('#results').innerHTML = ''; setMsg(''); renderBookCard();
-  const t = $('#mTitle'); if (t) t.focus();
-}
-function renderResults(q){
-  const box = $('#results');
-  box.innerHTML = results.map((b,i) => `<li data-i="${i}">
-    ${b.cover?`<img class="cover" src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer">`:'<div class="cover">책</div>'}
-    <div class="info"><div class="t">${b.saved?'<span class="tag book">내 책장</span>':''}${esc(b.title)}</div>
-    <div class="s">${esc([b.authors, b.publisher, (b.pubDate||'').slice(0,4)].filter(Boolean).join(' · '))}</div></div></li>`).join('')
-    + `<li class="manual" data-manual="1"><div class="info"><div class="t">찾는 책이 없나요? "${esc(q)}" 직접 입력하기</div></div></li>`;
-  box.querySelectorAll('[data-i]').forEach(li => li.onclick = () => pickBook({...results[+li.dataset.i]}));
-  box.querySelector('[data-manual]').onclick = () => startManual(q);
-}
-async function searchTitle(q){
-  q = q.trim(); if (!q) { setMsg('ISBN이나 책 제목을 입력해 주세요', true); return; }
-  curBook = null; renderBookCard(); setMsg('"'+q+'" 검색 중…');
-  const ql = q.toLowerCase();
-  const local = Object.values(db.books).filter(b => (b.title+' '+(b.authors||'')).toLowerCase().includes(ql)).map(b => ({...b, saved:true}));
-  let online = [];
-  for (const f of [titleFromKakao, titleFromGoogle]) {
-    try { const r = await f(q); if (r && r.length) { online = r; break; } } catch(e){ console.warn(e); }
-  }
-  const seen = new Set(local.map(b=>b.isbn));
-  results = [...local, ...online.filter(b => b.title && !(b.isbn && seen.has(b.isbn)))];
-  setMsg(results.length ? '책을 골라 주세요' : '검색 결과가 없습니다. 아래에서 직접 입력할 수 있어요.', !results.length);
-  renderResults(q);
-}
-function search(){
-  const v = $('#isbnIn').value.trim();
-  const digits = v.replace(/[-\s]/g,'');
-  if (/^\d{9}[\dXx]$|^\d{13}$/.test(digits)) handleIsbn(v); else searchTitle(v);
-}
-$('#isbnGo').onclick = search;
-$('#isbnIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
-$('#manualBtn').onclick = () => startManual($('#isbnIn').value.replace(/^[\d\s-]+$/,'').trim());
 
 /* ---------- 바코드 스캐너 (ZXing) ---------- */
 function makeReader(){
@@ -274,155 +192,278 @@ $('#photoIn').onchange = async e => {
   finally { URL.revokeObjectURL(url); }
 };
 
-/* ---------- 시간 입력 ---------- */
-function syncFromTimes(){
-  const s = $('#fStart').value, e = $('#fEnd').value; if (!s || !e) return;
-  let m = (+e.slice(0,2)*60 + +e.slice(3)) - (+s.slice(0,2)*60 + +s.slice(3)); if (m < 0) m += 1440;
-  $('#fH').value = Math.floor(m/60); $('#fM').value = m%60;
-}
-$('#fStart').onchange = syncFromTimes; $('#fEnd').onchange = syncFromTimes;
 
-
-/* ---------- 저장 ---------- */
-function resetForm(){
-  editingId = null; curBook = null; renderBookCard(); setMsg('');
-  $('#recForm').reset(); $('#isbnIn').value = ''; $('#results').innerHTML = '';
-  $('#fDate').value = ymd(new Date());
-  $('#cancelEdit').hidden = true; $('#saveBtn').textContent = '저장';
+/* ---------- 책 찾기 시트 ---------- */
+let sheetCb = null, results = [], pendingIsbn = '';
+const isRealIsbn = k => /^97[89]\d{10}$/.test(k||'');
+function manualKey(){ return 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
+function setMsg(text, err){ const m = $('#lookupMsg'); m.textContent = text; m.classList.toggle('err', !!err); }
+function openSheet(title, cb, scan){
+  sheetCb = cb; pendingIsbn = '';
+  $('#sheetTitle').textContent = title + ' 고르기';
+  $('#isbnIn').value = ''; $('#results').innerHTML = ''; $('#manualForm').hidden = true; setMsg('');
+  $('#sheet').hidden = false;
+  if (scan) startScan();
 }
-$('#cancelEdit').onclick = () => { resetForm(); show('cal'); };
-$('#recForm').onsubmit = e => {
-  e.preventDefault();
-  const minutes = (+$('#fH').value||0)*60 + (+$('#fM').value||0);
-  if (!$('#fDate').value) return toast('날짜를 입력해 주세요');
-  if (minutes <= 0) return toast('읽은/공부한 시간을 입력해 주세요');
-  const rec = {
-    id: editingId || (Date.now().toString(36) + Math.random().toString(36).slice(2,6)),
-    type: recType, date: $('#fDate').value, minutes,
-    start: $('#fStart').value, end: $('#fEnd').value,
-    memo: $('#fMemo').value.trim(), created: Date.now()
-  };
-  if (recType === 'book') {
-    if (!curBook) return toast('먼저 책을 스캔하거나 ISBN을 조회해 주세요');
-    if (!curBook.title) return toast('책 제목을 입력해 주세요');
-    const { manual, ...book } = curBook;
-    db.books[book.isbn] = book;
-    rec.isbn = book.isbn;
-    rec.p1 = $('#fP1').value; rec.p2 = $('#fP2').value;
-  } else {
-    rec.subject = $('#fSubject').value.trim();
-    if (!rec.subject) return toast('과목/내용을 입력해 주세요');
-  }
-  if (editingId) { const i = db.records.findIndex(r => r.id === editingId); if (i >= 0) { rec.created = db.records[i].created; db.records[i] = rec; } }
-  else db.records.push(rec);
-  if (!persist()) return;
-  cloudPut(rec);
-  toast(editingId ? '수정했습니다' : '저장했습니다');
-  selDate = rec.date; const d = new Date(rec.date+'T00:00'); viewY = d.getFullYear(); viewM = d.getMonth();
-  resetForm(); setType(rec.type); show('cal');
+function closeSheet(){ $('#sheet').hidden = true; sheetCb = null; }
+$('#sheetClose').onclick = closeSheet;
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+function pickBook(b){
+  b = {...b}; delete b.saved;
+  if (!b.isbn || (!isRealIsbn(b.isbn) && !db.books[b.isbn])) b.isbn = manualKey();
+  const book = db.books[b.isbn] || b;
+  const cb = sheetCb; closeSheet(); if (cb) cb(book);
+}
+function showManual(title, isbn){
+  pendingIsbn = isbn || '';
+  $('#results').innerHTML = ''; $('#manualForm').hidden = false;
+  $('#mTitle').value = title || ''; $('#mAuthor').value = ''; $('#mPub').value = '';
+  $('#mTitle').focus();
+}
+$('#manualBtn').onclick = () => showManual($('#isbnIn').value.replace(/^[\d\s-]+$/,'').trim());
+$('#mOk').onclick = () => {
+  const title = $('#mTitle').value.trim(); if (!title) return toast('제목을 입력해 주세요');
+  pickBook({ isbn: pendingIsbn, title, authors: $('#mAuthor').value.trim(), publisher: $('#mPub').value.trim(), cover:'' });
 };
-function editRec(id){
-  const r = db.records.find(x => x.id === id); if (!r) return;
-  resetForm(); editingId = id; setType(r.type);
-  $('#fDate').value = r.date; $('#fStart').value = r.start||''; $('#fEnd').value = r.end||'';
-  $('#fH').value = Math.floor(r.minutes/60); $('#fM').value = r.minutes%60; $('#fMemo').value = r.memo||'';
-  if (r.type === 'book') { curBook = db.books[r.isbn] || {isbn:r.isbn,title:'',manual:true}; $('#fP1').value = r.p1||''; $('#fP2').value = r.p2||''; renderBookCard(); }
-  else $('#fSubject').value = r.subject||'';
-  $('#cancelEdit').hidden = false; $('#saveBtn').textContent = '수정 저장';
-  show('add');
+async function handleIsbn(raw){
+  const isbn = normIsbn(raw);
+  if (!validIsbn13(isbn)) { setMsg('올바른 ISBN이 아닙니다: ' + raw, true); return; }
+  $('#isbnIn').value = isbn; $('#results').innerHTML = ''; $('#manualForm').hidden = true;
+  setMsg('책 정보를 찾는 중…');
+  const b = await lookup(isbn);
+  if (b) pickBook(b);
+  else { setMsg('온라인에서 책 정보를 찾지 못했습니다. 직접 입력해 주세요.', true); showManual('', isbn); }
 }
-let delArm = null;
-function delRec(id, btn){
-  if (delArm !== id) { delArm = id; btn.textContent = '한 번 더 누르면 삭제'; setTimeout(()=>{ if (delArm === id) { delArm = null; btn.textContent = '삭제'; } }, 3000); return; }
-  db.records = db.records.filter(r => r.id !== id); delArm = null; persist(); renderCal(); toast('삭제했습니다');
-  if (window.Cloud) window.Cloud.remove(id);
+function renderResults(q){
+  const box = $('#results');
+  box.innerHTML = results.map((b,i) => `<li data-i="${i}">${coverHtml(b)}
+    <div class="info"><div class="t">${b.saved?'<span class="tag" style="background:var(--pink)">내 책장</span>':''}${esc(b.title)}</div>
+    <div class="s">${esc([b.authors, b.publisher, (b.pubDate||'').slice(0,4)].filter(Boolean).join(' · '))}</div></div></li>`).join('')
+    + `<li class="manual" data-manual="1"><div class="info"><div class="t">찾는 책이 없나요? 직접 입력하기</div></div></li>`;
+  box.querySelectorAll('[data-i]').forEach(li => li.onclick = () => pickBook(results[+li.dataset.i]));
+  box.querySelector('[data-manual]').onclick = () => showManual(q);
 }
+async function searchTitle(q){
+  q = q.trim(); if (!q) { setMsg('ISBN이나 책 제목을 입력해 주세요', true); return; }
+  $('#manualForm').hidden = true; setMsg('"'+q+'" 검색 중…');
+  const ql = q.toLowerCase();
+  const local = Object.values(db.books).filter(b => (b.title+' '+(b.authors||'')).toLowerCase().includes(ql)).map(b => ({...b, saved:true}));
+  let online = [];
+  for (const f of [titleFromKakao, titleFromGoogle]) {
+    try { const r = await f(q); if (r && r.length) { online = r; break; } } catch(e){ console.warn(e); }
+  }
+  const seen = new Set(local.map(b=>b.isbn));
+  results = [...local, ...online.filter(b => b.title && !(b.isbn && seen.has(b.isbn)))];
+  setMsg(results.length ? '책을 골라 주세요' : '검색 결과가 없습니다. 직접 입력할 수 있어요.', !results.length);
+  renderResults(q);
+}
+function search(){
+  const v = $('#isbnIn').value.trim(), digits = v.replace(/[-\s]/g,'');
+  if (/^\d{9}[\dXx]$|^\d{13}$/.test(digits)) handleIsbn(v); else searchTitle(v);
+}
+$('#isbnGo').onclick = search;
+$('#isbnIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
 
 /* ---------- 달력 ---------- */
 const now = new Date();
 let viewY = now.getFullYear(), viewM = now.getMonth(), selDate = ymd(now);
-$('#prevM').onclick = () => { if (--viewM < 0) { viewM = 11; viewY--; } renderCal(); };
-$('#nextM').onclick = () => { if (++viewM > 11) { viewM = 0; viewY++; } renderCal(); };
-function byDate(){
-  const m = {};
-  for (const r of db.records) (m[r.date] ||= []).push(r);
-  return m;
+function moveMonth(dm){ const d = new Date(viewY, viewM + dm, 1); viewY = d.getFullYear(); viewM = d.getMonth(); renderCal(); }
+$('#prevM').onclick = () => moveMonth(-1); $('#nextM').onclick = () => moveMonth(1);
+$('#prevY').onclick = () => moveMonth(-12); $('#nextY').onclick = () => moveMonth(12);
+$('#goToday').onclick = () => selectDate(ymd(new Date()));
+function selectDate(k){
+  if (dirty && k !== selDate && !confirmLeave()) return;
+  selDate = k; const d = new Date(k+'T00:00');
+  if (d.getMonth() !== viewM || d.getFullYear() !== viewY) { viewY = d.getFullYear(); viewM = d.getMonth(); }
+  renderHome();
 }
+let leaveArm = 0;
+function confirmLeave(){
+  if (Date.now() - leaveArm < 4000) { dirty = false; return true; }
+  leaveArm = Date.now(); toast('입력하지 않은 내용이 있어요. 한 번 더 누르면 이동합니다'); return false;
+}
+function byDate(){ const m = {}; for (const r of db.records) (m[r.date] ||= []).push(r); return m; }
 function renderCal(){
   const map = byDate();
   $('#calTitle').textContent = `${viewY}년 ${viewM+1}월`;
-  const first = new Date(viewY, viewM, 1), startDow = first.getDay();
-  const today = ymd(new Date());
-  let html = '', bookMin = 0, studyMin = 0, days = 0;
-  const cells = Math.ceil((startDow + new Date(viewY, viewM+1, 0).getDate())/7)*7;
-  for (let i=0;i<cells;i++){
-    const d = new Date(viewY, viewM, 1 - startDow + i), k = ymd(d), recs = map[k] || [];
-    const inMonth = d.getMonth() === viewM;
-    const b = recs.filter(r=>r.type==='book'), s = recs.filter(r=>r.type==='study');
-    const tot = recs.reduce((a,r)=>a+r.minutes,0);
-    if (inMonth) { bookMin += b.reduce((a,r)=>a+r.minutes,0); studyMin += s.reduce((a,r)=>a+r.minutes,0); if (recs.length) days++; }
-    html += `<div class="day${inMonth?'':' out'}${k===today?' today':''}${k===selDate?' sel':''}" data-d="${k}">
-      <span class="n">${d.getDate()}</span>
-      <span class="dots">${b.length?'<i class="dot book"></i>':''}${s.length?'<i class="dot study"></i>':''}</span>
-      ${tot?`<span class="m">${tot>=60?Math.floor(tot/60)+'h'+(tot%60?tot%60+'m':''):tot+'m'}</span>`:''}</div>`;
+  const sd = new Date(viewY, viewM, 1).getDay(), cells = Math.ceil((sd + new Date(viewY, viewM+1, 0).getDate())/7)*7, today = ymd(new Date());
+  let html = '', tot = 0, days = 0;
+  for (let i = 0; i < cells; i++) {
+    const d = new Date(viewY, viewM, 1 - sd + i), k = ymd(d), recs = (map[k] || []).filter(r => r.minutes > 0), inM = d.getMonth() === viewM;
+    const t = recs.reduce((a,r)=>a+r.minutes,0);
+    if (inM && t) { tot += t; days++; }
+    const colors = [...new Set(recs.map(r => catById(r.cat).color))].slice(0,4);
+    html += `<div class="day${inM?'':' out'}${k===today?' today':''}${k===selDate?' sel':''}${d.getDay()===0?' sun':d.getDay()===6?' sat':''}" data-d="${k}">
+      <span class="n">${d.getDate()}</span><span class="dots">${colors.map(c=>`<i style="background:${esc(c)}"></i>`).join('')}</span>
+      ${t?`<span class="m">${shortMin(t)}</span>`:''}</div>`;
   }
   $('#calGrid').innerHTML = html;
-  $$('#calGrid .day').forEach(el => el.onclick = () => {
-    selDate = el.dataset.d;
-    const d = new Date(selDate+'T00:00'); if (d.getMonth() !== viewM) { viewY = d.getFullYear(); viewM = d.getMonth(); }
-    renderCal();
-  });
-  $('#calSum').textContent = days ? `이번 달 ${days}일 기록 · 독서 ${fmtMin(bookMin)} · 공부 ${fmtMin(studyMin)}` : '이번 달 기록이 아직 없습니다';
-  renderDay(map[selDate] || []);
+  $$('#calGrid .day').forEach(el => el.onclick = () => selectDate(el.dataset.d));
+  $('#calSum').textContent = days ? `이번 달 ${days}일 · ${fmtMin(tot)}` : '이번 달 기록이 아직 없어요';
 }
-function recItem(r){
-  const b = r.type === 'book' ? (db.books[r.isbn] || {title:'(알 수 없는 책)'}) : null;
-  const pic = b ? (b.cover ? `<img class="cover" src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="cover">책</div>`) : '';
-  const title = b ? b.title : r.subject;
-  const parts = [fmtMin(r.minutes)];
-  if (r.start && r.end) parts.push(`${r.start}~${r.end}`);
-  if (r.p1 || r.p2) parts.push(`${r.p1||'?'}~${r.p2||'?'}쪽`);
-  return `<li>${pic}<div class="info">
-    <div class="t"><span class="tag ${r.type}">${r.type==='book'?'독서':'공부'}</span>${esc(title)}</div>
-    <div class="s">${esc(parts.join(' · '))}</div>
-    ${r.memo?`<div class="memo">${esc(r.memo)}</div>`:''}
-    <div class="acts"><button data-edit="${esc(r.id)}">수정</button><button class="danger" data-del="${esc(r.id)}">삭제</button></div>
-  </div></li>`;
+
+/* ---------- 선택한 날짜 입력 패널 ---------- */
+let rows = {}, dirty = false;
+const recsOf = (date, catId) => db.records.filter(r => r.date === date && r.cat === catId);
+function loadRows(){
+  rows = {}; dirty = false;
+  for (const c of cats) {
+    const rs = recsOf(selDate, c.id), r0 = rs[0] || {};
+    const m = rs.reduce((a,r)=>a+r.minutes,0);
+    rows[c.id] = { h: m ? Math.floor(m/60) : '', m: m ? m%60 : '', memo: rs.map(r=>r.memo).filter(Boolean).join('\n'), isbn: r0.isbn || '', p1: r0.p1 || '', p2: r0.p2 || '', skip: !!r0.skip, saved: rs.length > 0 };
+  }
 }
-function renderDay(recs){
+function rowMin(r){ return (+r.h||0)*60 + (+r.m||0); }
+const ICON_CAM = '<svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const ICON_FIND = '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>';
+function statusOf(c){
+  const r = rows[c.id]; const m = rowMin(r);
+  return m ? fmtMin(m) : r.skip ? '안 함' : '미입력';
+}
+function renderChips(){
+  $('#chips').innerHTML = cats.map(c => { const r = rows[c.id], m = rowMin(r);
+    return `<li class="${m||r.skip?'done':''}"><i style="background:${esc(c.color)}"></i><b>${esc(c.name)}</b><span>${esc(statusOf(c))}</span></li>`; }).join('');
+}
+function renderRows(){
   const d = new Date(selDate+'T00:00');
-  $('#dayTitle').textContent = `${d.getMonth()+1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]})`;
-  const list = $('#dayList');
-  list.innerHTML = recs.length ? recs.sort((a,b)=>(a.start||'').localeCompare(b.start||'')).map(recItem).join('')
-    : `<li class="empty" style="display:block;border:0;background:none">이 날의 기록이 없습니다.<br><button class="primary" id="addThisDay" style="margin-top:10px">이 날짜로 기록하기</button></li>`;
-  list.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editRec(b.dataset.edit));
-  list.querySelectorAll('[data-del]').forEach(b => b.onclick = () => delRec(b.dataset.del, b));
-  const add = $('#addThisDay'); if (add) add.onclick = () => { resetForm(); $('#fDate').value = selDate; show('add'); };
+  $('#pDate').textContent = `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`;
+  $('#rows').innerHTML = cats.map(c => {
+    const r = rows[c.id], b = r.isbn ? db.books[r.isbn] : null;
+    return `<div class="cat${r.skip?' skipped off':''}" data-c="${esc(c.id)}">
+      <div class="cat-head"><i style="background:${esc(c.color)}"></i><b>${esc(c.name)} <span class="st">${esc(statusOf(c))}</span></b>
+        ${c.kind==='book' ? `<button data-act="scan" aria-label="바코드 스캔">${ICON_CAM}</button><button data-act="find" aria-label="책 검색">${ICON_FIND}</button>` : ''}</div>
+      ${b ? `<div class="mini-book">${coverHtml(b)}<div style="flex:1"><div class="bt">${esc(b.title)}</div><div class="bm">${esc(b.authors||'')}</div>
+        <div class="pages"><input data-f="p1" inputmode="numeric" value="${esc(r.p1)}" placeholder="시작">~<input data-f="p2" inputmode="numeric" value="${esc(r.p2)}" placeholder="끝">쪽</div></div>
+        <button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>` : ''}
+      <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
+        <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
+        <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
+      <textarea data-f="memo" rows="2" placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
+  }).join('');
+  renderChips();
 }
+function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자만 갱신
+  const el = $(`.cat[data-c="${CSS.escape(id)}"]`); if (!el) return;
+  const c = cats.find(x => x.id === id), r = rows[id];
+  el.querySelector('.st').textContent = statusOf(c);
+  el.classList.toggle('skipped', r.skip); el.classList.toggle('off', r.skip);
+  el.querySelector('[data-act=skip]').classList.toggle('on', r.skip);
+  renderChips();
+}
+$('#rows').addEventListener('input', e => {
+  const f = e.target.dataset.f, el = e.target.closest('.cat'); if (!f || !el) return;
+  const r = rows[el.dataset.c]; r[f] = e.target.value; dirty = true;
+  if ((f === 'h' || f === 'm') && rowMin(r)) r.skip = false;
+  refreshRow(el.dataset.c);
+});
+$('#rows').addEventListener('click', e => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  const el = btn.closest('.cat'), id = el.dataset.c, r = rows[id], c = cats.find(x => x.id === id);
+  if (btn.dataset.add) {
+    const m = rowMin(r) + +btn.dataset.add; r.h = Math.floor(m/60); r.m = m%60; r.skip = false; dirty = true;
+    el.querySelector('[data-f=h]').value = r.h; el.querySelector('[data-f=m]').value = r.m; refreshRow(id); return;
+  }
+  const act = btn.dataset.act;
+  if (act === 'skip') { r.skip = !r.skip; if (r.skip) { r.h = ''; r.m = ''; el.querySelector('[data-f=h]').value = ''; el.querySelector('[data-f=m]').value = ''; } dirty = true; refreshRow(id); }
+  if (act === 'scan' || act === 'find') openSheet(c.name, book => {
+    db.books[book.isbn] = book; r.isbn = book.isbn; r.skip = false; dirty = true;
+    const last = db.records.filter(x => x.isbn === book.isbn && x.p2 && x.date < selDate).sort((a,b) => b.date.localeCompare(a.date))[0];
+    if (last && !r.p1) r.p1 = last.p2;
+    renderRows();
+  }, act === 'scan');
+  if (act === 'unbook') { r.isbn = ''; r.p1 = ''; r.p2 = ''; dirty = true; renderRows(); }
+});
+$('#pCancel').onclick = () => { loadRows(); renderRows(); toast('입력 전 상태로 되돌렸어요'); };
+$('#pSave').onclick = () => {
+  let saved = 0, removed = 0;
+  for (const c of cats) {
+    const r = rows[c.id], m = rowMin(r), old = recsOf(selDate, c.id);
+    if (m > 1440) return toast(`${c.name}: 하루 24시간을 넘을 수 없어요`);
+    const keep = m > 0 || r.skip;
+    if (!keep) { // 지우기
+      for (const o of old) { db.records = db.records.filter(x => x !== o); if (window.Cloud) window.Cloud.remove(o.id); removed++; }
+      continue;
+    }
+    const base = old[0] || { id: Date.now().toString(36) + Math.random().toString(36).slice(2,6), created: Date.now() };
+    const rec = { id: base.id, created: base.created, date: selDate, cat: c.id, catName: c.name, type: c.kind === 'book' ? 'book' : 'study',
+      minutes: m, skip: !m && r.skip, memo: (r.memo||'').trim() };
+    if (c.kind === 'book' && r.isbn) { rec.isbn = r.isbn; rec.p1 = r.p1; rec.p2 = r.p2; }
+    if (c.kind !== 'book') rec.subject = c.name;
+    for (const o of old.slice(1)) { db.records = db.records.filter(x => x !== o); if (window.Cloud) window.Cloud.remove(o.id); }
+    const i = db.records.indexOf(old[0]);
+    if (i >= 0) db.records[i] = rec; else db.records.push(rec);
+    if (m > 0 && window.Cloud) window.Cloud.put(rec);
+    if (!m && old[0] && window.Cloud) window.Cloud.remove(rec.id);
+    if (m > 0) saved++;
+  }
+  if (!persist()) return;
+  dirty = false;
+  toast(saved ? `${saved}개 항목을 입력했어요` : removed ? '기록을 지웠어요' : '저장했어요');
+  renderHome();
+};
+function renderHome(){ renderCal(); if (!dirty) loadRows(); renderRows(); }
 
 /* ---------- 책장 ---------- */
 function renderShelf(){
   const q = $('#bookSearch').value.trim().toLowerCase();
   const stats = {};
-  for (const r of db.records) if (r.type === 'book') { const s = stats[r.isbn] ||= {n:0,m:0,first:r.date,last:r.date}; s.n++; s.m += r.minutes; if (r.date < s.first) s.first = r.date; if (r.date > s.last) s.last = r.date; }
+  for (const r of db.records) if (r.isbn && r.minutes) { const s = stats[r.isbn] ||= {n:0,m:0,first:r.date,last:r.date}; s.n++; s.m += r.minutes; if (r.date < s.first) s.first = r.date; if (r.date > s.last) s.last = r.date; }
   const list = Object.values(db.books).filter(b => stats[b.isbn])
-    .filter(b => !q || (b.title+' '+b.authors).toLowerCase().includes(q))
+    .filter(b => !q || (b.title+' '+(b.authors||'')).toLowerCase().includes(q))
     .sort((a,b) => stats[b.isbn].last.localeCompare(stats[a.isbn].last));
-  $('#shelf').innerHTML = list.length ? list.map(b => { const s = stats[b.isbn]; return `<li>
-    ${b.cover?`<img class="cover" src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer">`:'<div class="cover">책</div>'}
-    <div class="info"><div class="t">${esc(b.title)}</div><div class="s">${esc(b.authors)}</div>
+  $('#shelf').innerHTML = list.length ? list.map(b => { const s = stats[b.isbn]; return `<li>${coverHtml(b)}
+    <div class="info"><div class="t">${esc(b.title)}</div><div class="s">${esc(b.authors||'')}</div>
     <div class="s">${s.n}회 · 총 ${fmtMin(s.m)}</div><div class="s">${s.first}${s.first!==s.last?' ~ '+s.last:''}</div>
-    <button style="margin-top:6px;min-height:34px;font-size:13px" data-isbn="${esc(b.isbn)}">이어서 기록</button></div></li>`; }).join('')
+    <div class="acts"><button data-isbn="${esc(b.isbn)}">오늘 이어서 읽기</button></div></div></li>`; }).join('')
     : `<li class="empty" style="display:block;border:0;background:none">${q?'검색 결과가 없습니다.':'아직 기록한 책이 없습니다.'}</li>`;
-  $$('#shelf [data-isbn]').forEach(btn => btn.onclick = () => { resetForm(); setType('book'); curBook = db.books[btn.dataset.isbn]; renderBookCard(); show('add'); });
+  $$('#shelf [data-isbn]').forEach(btn => btn.onclick = () => {
+    const isbn = btn.dataset.isbn, last = db.records.filter(r => r.isbn === isbn).sort((a,b)=>b.date.localeCompare(a.date))[0];
+    const c = cats.find(x => x.id === (last && last.cat) && x.kind === 'book') || cats.find(x => x.kind === 'book');
+    if (!c) return toast('설정에서 "책" 종류 항목을 먼저 만들어 주세요');
+    dirty = false; selDate = ymd(new Date()); viewY = now.getFullYear(); viewM = now.getMonth();
+    show('home');
+    const r = rows[c.id]; r.isbn = isbn; if (!r.p1 && last && last.p2) r.p1 = last.p2; dirty = true; renderRows();
+    const el = $(`.cat[data-c="${CSS.escape(c.id)}"]`); if (el) el.scrollIntoView({behavior:'smooth', block:'center'});
+  });
 }
 $('#bookSearch').oninput = renderShelf;
+
+/* ---------- 설정 › 기록 항목 ---------- */
+function renderCatEdit(){
+  $('#catEdit').innerHTML = cats.map((c,i) => `<li data-i="${i}">
+    <button class="sw" data-act="color" style="background:${esc(c.color)}" aria-label="색 바꾸기"></button>
+    <input data-f="name" value="${esc(c.name)}" maxlength="12">
+    <select data-f="kind"><option value="book"${c.kind==='book'?' selected':''}>책</option><option value="time"${c.kind!=='book'?' selected':''}>시간만</option></select>
+    <button class="del" data-act="del" aria-label="삭제">✕</button></li>`).join('');
+}
+$('#catEdit').addEventListener('change', e => {
+  const li = e.target.closest('li'), c = cats[+li.dataset.i], f = e.target.dataset.f;
+  if (f === 'name') { const v = e.target.value.trim(); if (!v) { e.target.value = c.name; return; } c.name = v; }
+  if (f === 'kind') c.kind = e.target.value;
+  saveCats(); dirty = false;
+});
+let catDelArm = -1;
+$('#catEdit').addEventListener('click', e => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  const i = +btn.closest('li').dataset.i, c = cats[i];
+  if (btn.dataset.act === 'color') { c.color = PALETTE[(PALETTE.indexOf(c.color)+1) % PALETTE.length]; btn.style.background = c.color; saveCats(); }
+  if (btn.dataset.act === 'del') {
+    if (cats.length === 1) return toast('항목은 하나 이상 있어야 해요');
+    if (catDelArm !== i) { catDelArm = i; toast('한 번 더 누르면 항목을 지웁니다 (기록은 남아요)'); setTimeout(() => catDelArm = -1, 3000); return; }
+    cats.splice(i, 1); catDelArm = -1; saveCats(); renderCatEdit(); dirty = false;
+  }
+});
+$('#catAdd').onclick = () => {
+  cats.push({ id: 'c' + Date.now().toString(36), name: '새 항목', kind: 'time', color: PALETTE[cats.length % PALETTE.length] });
+  saveCats(); renderCatEdit(); dirty = false;
+  const inp = $$('#catEdit input'); inp[inp.length-1].select();
+};
 
 /* ---------- 설정 / 백업 ---------- */
 $('#kakaoKey').value = getKakaoKey();
 $('#saveKey').onclick = () => { try { localStorage.setItem('booklog.kakao', $('#kakaoKey').value.trim()); toast('저장했습니다'); } catch(e){ toast(e.message); } };
 $('#exportBtn').onclick = async () => {
-  const json = JSON.stringify(db, null, 1);
+  const json = JSON.stringify({...db, cats}, null, 1);
   const name = `booklog-backup-${ymd(new Date())}.json`;
   const file = new File([json], name, {type:'application/json'});
   if (navigator.canShare && navigator.canShare({files:[file]})) {
@@ -439,24 +480,24 @@ $('#importIn').onchange = async e => {
     const ids = new Set(db.records.map(r=>r.id)); let n = 0;
     for (const r of j.records) if (r && r.id && !ids.has(r.id)) { db.records.push(r); n++; }
     Object.assign(db.books, j.books);
+    if (Array.isArray(j.cats)) for (const c of j.cats) if (!cats.find(x => x.id === c.id)) cats.push(c);
+    saveCats(); for (const r of db.records) if (!r.cat) { r.cat = r.type === 'study' ? 'study' : 'kbook'; r.catName = catById(r.cat).name; }
     persist(); if (window.Cloud) window.Cloud.uploadAll(); $('#setMsg').textContent = `${n}건을 불러왔습니다 (중복 제외).`; renderStat();
   } catch(err){ $('#setMsg').textContent = '불러오기 실패: ' + err.message; }
 };
 function renderStat(){
   const tot = db.records.reduce((a,r)=>a+r.minutes,0);
-  $('#stat').textContent = `기록 ${db.records.length}건 · 책 ${Object.keys(db.books).length}권 · 누적 ${fmtMin(tot)}`;
-  $('#subjects').innerHTML = [...new Set(db.records.filter(r=>r.subject).map(r=>r.subject))].map(s=>`<option value="${esc(s)}">`).join('');
+  $('#stat').textContent = `기록 ${db.records.filter(r=>r.minutes).length}건 · 책 ${Object.keys(db.books).length}권 · 누적 ${fmtMin(tot)}`;
 }
 
 /* ---------- 공유(Firebase) 연동용 ---------- */
-function cloudPut(rec){ if (window.Cloud) window.Cloud.put(rec); }
 window.App = {
-  get db(){ return db; }, persist, toast, esc, fmtMin, ymd, pad, show,
-  refresh(){ const v = (document.querySelector('.view.active')||{}).id; renderStat(); if (v === 'v-cal') renderCal(); if (v === 'v-books') renderShelf(); }
+  get db(){ return db; }, get cats(){ return cats; }, catById, persist, toast, esc, fmtMin, ymd, pad, show, coverHtml, shortMin,
+  refresh(){ const v = (document.querySelector('.view.active')||{}).id; renderStat(); if (v === 'v-home') renderHome(); if (v === 'v-books') renderShelf(); }
 };
 
 /* ---------- 시작 ---------- */
 load();
-resetForm(); setType('book'); renderStat(); renderCal();
+renderHome();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();

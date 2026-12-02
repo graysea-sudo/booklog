@@ -28,7 +28,7 @@ const errMsg = e => ERR[e && e.code] || (e && e.message) || String(e);
 /* ---------- 기록 변환 ---------- */
 function toRemote(rec){
   const db = A.db, out = {};
-  for (const k of ['id','type','date','minutes','start','end','memo','created','isbn','p1','p2','subject'])
+  for (const k of ['id','type','date','minutes','memo','created','isbn','p1','p2','subject','cat','catName'])
     if (rec[k] !== undefined && rec[k] !== null) out[k] = rec[k];
   out.minutes = Math.round(+out.minutes || 0);
   if (rec.type === 'book' && rec.isbn) {
@@ -209,7 +209,7 @@ function renderTeam(){
     return;
   }
   off.hidden = true; on.hidden = false;
-  $('#tTitle').textContent = `${tY}년 ${tM+1}월 · ${state.group.name || ''}`;
+  $('#tTitle').textContent = `${tY}년 ${tM+1}월`;
   const nameOf = r => (state.members[r.uid] && state.members[r.uid].name) || r.name || '(알 수 없음)';
   // 사람 선택
   const people = Object.entries(state.members).map(([uid, m]) => [uid, m.name]).sort((a,b) => a[1].localeCompare(b[1]));
@@ -229,8 +229,8 @@ function renderTeam(){
   for (let i = 0; i < cells; i++) {
     const d = new Date(tY, tM, 1 - sd + i), k = ymd(d), rs = map[k] || [], inM = d.getMonth() === tM;
     const ppl = new Set(rs.map(r => r.uid)).size, m = rs.reduce((a,r)=>a+r.minutes,0);
-    html += `<div class="day${inM?'':' out'}${k===today?' today':''}${k===tSel?' sel':''}" data-d="${k}"><span class="n">${d.getDate()}</span>
-      ${inM && ppl ? (tWho ? `<span class="dots"><i class="dot book"></i></span><span class="m">${m>=60?Math.floor(m/60)+'h'+(m%60?m%60+'m':''):m+'m'}</span>` : `<span class="cnt">${ppl}</span>`) : ''}</div>`;
+    html += `<div class="day${inM?'':' out'}${k===today?' today':''}${k===tSel?' sel':''}${d.getDay()===0?' sun':d.getDay()===6?' sat':''}" data-d="${k}"><span class="n">${d.getDate()}</span>
+      ${inM && ppl ? (tWho ? `<span class="dots"><i style="background:var(--pink)"></i></span><span class="m">${A.shortMin(m)}</span>` : `<span class="cnt">${ppl}</span>`) : ''}</div>`;
   }
   $('#tGrid').innerHTML = html;
   document.querySelectorAll('#tGrid .day').forEach(el => el.onclick = () => { tSel = el.dataset.d; renderTeam(); });
@@ -239,11 +239,12 @@ function renderTeam(){
   $('#tDayTitle').textContent = `${sel.getMonth()+1}월 ${sel.getDate()}일 (${'일월화수목금토'[sel.getDay()]})`;
   const day = (map[tSel] || []).slice().sort((a,b) => nameOf(a).localeCompare(nameOf(b)));
   $('#tDayList').innerHTML = day.length ? day.map(r => {
-    const b = r.book || {};
-    const pic = r.type === 'book' ? (b.cover ? `<img class="cover" src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer">` : '<div class="cover">책</div>') : '';
+    const b = r.book || {}, color = (A.cats.find(x => x.id === r.cat) || {}).color || (r.type === 'book' ? '#f4a6b8' : '#a8d8c4');
+    const label = r.catName || (r.type === 'book' ? '독서' : '공부');
+    const pic = r.book && b.title ? A.coverHtml(b) : '';
     const parts = [fmtMin(r.minutes)]; if (r.p1 || r.p2) parts.push(`${r.p1||'?'}~${r.p2||'?'}쪽`);
     return `<li>${pic}<div class="info"><div class="s"><span class="who">${esc(nameOf(r))}</span></div>
-      <div class="t"><span class="tag ${r.type==='book'?'book':'study'}">${r.type==='book'?'독서':'공부'}</span>${esc(r.type==='book' ? b.title : r.subject)}</div>
+      <div class="t"><span class="tag" style="background:${esc(color)}">${esc(label)}</span>${esc(b.title || '')}</div>
       <div class="s">${esc(parts.join(' · '))}</div>${r.memo?`<div class="memo">${esc(r.memo)}</div>`:''}</div></li>`;
   }).join('') : '<li class="empty" style="display:block;border:0;background:none">이 날의 기록이 없습니다.</li>';
 }

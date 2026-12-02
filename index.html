@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>오늘의책장 - 독서·공부 기록</title>
-<meta name="theme-color" content="#1f3a5f">
+<meta name="theme-color" content="#fdf3f1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,102 +15,72 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <h1 id="title">오늘의책장</h1>
-</header>
-
 <main>
-  <!-- 달력 -->
-  <section id="v-cal" class="view active">
-    <div class="cal-head">
-      <button class="icon" id="prevM" aria-label="이전 달">‹</button>
-      <div class="cal-title" id="calTitle"></div>
-      <button class="icon" id="nextM" aria-label="다음 달">›</button>
-    </div>
-    <div class="cal-sum" id="calSum"></div>
-    <div class="cal-grid wk"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
-    <div class="cal-grid" id="calGrid"></div>
-    <div class="legend"><i class="dot book"></i>독서 <i class="dot study"></i>공부</div>
-    <h2 class="day-title" id="dayTitle"></h2>
-    <ul class="recs" id="dayList"></ul>
-  </section>
-
-  <!-- 기록 -->
-  <section id="v-add" class="view">
-    <div class="seg" role="tablist">
-      <button class="on" data-type="book">독서</button>
-      <button data-type="study">공부</button>
+  <!-- 오늘: 달력 + 입력 -->
+  <section id="v-home" class="view active">
+    <div class="cal-card">
+      <div class="cal-head">
+        <button class="nav" id="prevY" aria-label="이전 해">«</button>
+        <button class="nav" id="prevM" aria-label="이전 달">‹</button>
+        <div class="cal-title" id="calTitle"></div>
+        <button class="nav" id="nextM" aria-label="다음 달">›</button>
+        <button class="nav" id="nextY" aria-label="다음 해">»</button>
+      </div>
+      <div class="cal-grid wk"><span class="sun">SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span class="sat">SAT</span></div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-foot"><span id="calSum"></span><button class="link" id="goToday">오늘로</button></div>
     </div>
 
-    <div id="bookPart">
-      <button class="primary big" id="scanBtn">바코드 스캔해서 책 찾기</button>
-      <div class="row">
-        <input id="isbnIn" type="search" enterkeyhint="search" placeholder="책 제목 또는 ISBN">
-        <button id="isbnGo">검색</button>
-      </div>
-      <label class="photo-btn">사진으로 바코드 읽기
-        <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
-      </label>
-      <button type="button" class="ghost" id="manualBtn" style="width:100%;margin-top:10px">검색 없이 직접 입력하기</button>
-      <div id="lookupMsg" class="msg"></div>
-      <ul class="recs results" id="results"></ul>
-      <div id="bookCard" class="book-card" hidden></div>
-    </div>
+    <ul class="chips" id="chips"></ul>
 
-    <form id="recForm" autocomplete="off">
-      <div id="studyPart" hidden>
-        <label>과목 / 내용<input id="fSubject" list="subjects" placeholder="예: 정보처리기사, 영어"></label>
-        <datalist id="subjects"></datalist>
+    <div class="panel">
+      <div class="panel-bar">
+        <button id="pCancel">취소</button>
+        <div id="pDate"></div>
+        <button id="pSave">입력</button>
       </div>
-      <label>날짜<input type="date" id="fDate" required></label>
-      <div class="two">
-        <label>시작 시각<input type="time" id="fStart"></label>
-        <label>종료 시각<input type="time" id="fEnd"></label>
-      </div>
-      <label>읽은/공부한 시간
-        <div class="dur">
-          <input type="number" id="fH" min="0" max="23" inputmode="numeric" placeholder="0"><span>시간</span>
-          <input type="number" id="fM" min="0" max="59" inputmode="numeric" placeholder="0"><span>분</span>
-        </div>
-      </label>
-      <div class="two" id="pagePart">
-        <label>시작 쪽<input type="number" id="fP1" min="0" inputmode="numeric"></label>
-        <label>끝 쪽<input type="number" id="fP2" min="0" inputmode="numeric"></label>
-      </div>
-      <label>메모<textarea id="fMemo" rows="3" placeholder="인상 깊은 구절, 느낀 점 등"></textarea></label>
-      <button type="submit" class="primary big" id="saveBtn">저장</button>
-      <button type="button" class="ghost" id="cancelEdit" hidden>수정 취소</button>
-    </form>
+      <div id="rows"></div>
+    </div>
   </section>
 
   <!-- 함께 -->
   <section id="v-team" class="view">
+    <h1 class="page-title">함께</h1>
     <div id="teamOff" class="empty"></div>
     <div id="teamOn" hidden>
-      <div class="cal-head">
-        <button class="icon" id="tPrev" aria-label="이전 달">‹</button>
-        <div class="cal-title" id="tTitle"></div>
-        <button class="icon" id="tNext" aria-label="다음 달">›</button>
+      <div class="cal-card">
+        <div class="cal-head">
+          <button class="nav" id="tPrev" aria-label="이전 달">‹</button>
+          <div class="cal-title" id="tTitle"></div>
+          <button class="nav" id="tNext" aria-label="다음 달">›</button>
+        </div>
+        <select id="tWho"></select>
+        <div class="cal-grid wk"><span class="sun">SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span class="sat">SAT</span></div>
+        <div class="cal-grid" id="tGrid"></div>
+        <div class="cal-foot"><span>숫자는 그날 기록한 사람 수</span></div>
       </div>
-      <select id="tWho"></select>
       <h2>이번 달 순위</h2>
       <ul class="rank" id="tRank"></ul>
-      <div class="cal-grid wk"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
-      <div class="cal-grid" id="tGrid"></div>
-      <div class="legend">숫자는 그날 기록한 사람 수</div>
-      <h2 class="day-title" id="tDayTitle"></h2>
+      <h2 id="tDayTitle"></h2>
       <ul class="recs" id="tDayList"></ul>
     </div>
   </section>
 
   <!-- 책장 -->
   <section id="v-books" class="view">
+    <h1 class="page-title">책장</h1>
     <input id="bookSearch" type="search" placeholder="제목·저자 검색">
-    <ul class="shelf" id="shelf"></ul>
+    <ul class="recs" id="shelf"></ul>
   </section>
 
   <!-- 설정 -->
   <section id="v-set" class="view">
+    <h1 class="page-title">설정</h1>
+    <h2>기록 항목</h2>
+    <p class="hint">달력 아래 입력칸에 나오는 항목입니다. "책" 종류는 바코드 스캔과 제목 검색으로 책을 고를 수 있어요.</p>
+    <ul class="cat-edit" id="catEdit"></ul>
+    <button id="catAdd">항목 추가</button>
+
     <h2>함께 보기 계정</h2>
     <div id="acct"></div>
 
@@ -120,23 +90,44 @@
     <button id="saveKey">키 저장</button>
 
     <h2>백업</h2>
-    <p class="hint">모든 기록은 이 기기의 브라우저 안에만 저장됩니다. 앱을 지우거나 사파리 데이터를 지우면 사라지니 가끔 백업해 두세요.</p>
-    <button id="exportBtn">백업 파일 내보내기</button>
-    <label class="photo-btn">백업 파일 불러오기<input type="file" id="importIn" accept="application/json,.json" hidden></label>
+    <p class="hint">기록은 이 기기의 브라우저 안에 저장됩니다. 앱을 지우거나 사파리 데이터를 지우면 사라지니 가끔 백업해 두세요.</p>
+    <div class="btn-row"><button id="exportBtn">백업 파일 내보내기</button>
+    <label class="btn">백업 파일 불러오기<input type="file" id="importIn" accept="application/json,.json" hidden></label></div>
     <div id="setMsg" class="msg"></div>
-
-    <h2>정보</h2>
     <p class="hint" id="stat"></p>
   </section>
 </main>
 
 <nav class="tabs">
-  <button data-v="cal" class="on">달력</button>
-  <button data-v="add">기록</button>
-  <button data-v="team">함께</button>
-  <button data-v="books">책장</button>
-  <button data-v="set">설정</button>
+  <button data-v="home" class="on"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>오늘</button>
+  <button data-v="team"><svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><circle cx="16.5" cy="10" r="2.6"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 15.2c2.4-.4 4.8.9 5.5 3.8"/></svg>함께</button>
+  <button data-v="books"><svg viewBox="0 0 24 24"><path d="M4 5.5c2.8-1 5.5-.8 8 1 2.5-1.8 5.2-2 8-1V19c-2.8-1-5.5-.8-8 1-2.5-1.8-5.2-2-8-1z"/><path d="M12 6.5V20"/></svg>책장</button>
+  <button data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>설정</button>
 </nav>
+
+<!-- 책 찾기 시트 -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-box">
+    <div class="sheet-head"><b id="sheetTitle">책 찾기</b><button class="x" id="sheetClose" aria-label="닫기">✕</button></div>
+    <button class="primary big" id="scanBtn">바코드 스캔</button>
+    <div class="row">
+      <input id="isbnIn" type="search" enterkeyhint="search" placeholder="책 제목 또는 ISBN">
+      <button id="isbnGo">검색</button>
+    </div>
+    <div class="btn-row">
+      <label class="btn">사진으로 바코드 읽기<input type="file" id="photoIn" accept="image/*" capture="environment" hidden></label>
+      <button id="manualBtn">직접 입력</button>
+    </div>
+    <div id="lookupMsg" class="msg"></div>
+    <ul class="recs results" id="results"></ul>
+    <div id="manualForm" hidden>
+      <label>제목<input id="mTitle"></label>
+      <label>저자<input id="mAuthor"></label>
+      <label>출판사<input id="mPub"></label>
+      <button class="primary big" id="mOk">이 책으로 선택</button>
+    </div>
+  </div>
+</div>
 
 <!-- 스캐너 -->
 <div id="scanner" hidden>
