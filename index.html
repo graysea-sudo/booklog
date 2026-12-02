@@ -85,7 +85,7 @@
     <div id="acct"></div>
 
     <h2>책 정보 조회</h2>
-    <p class="hint">국내 도서는 카카오 책 검색이 가장 정확합니다. <a href="https://developers.kakao.com" target="_blank" rel="noopener">Kakao Developers</a>에서 앱을 만들고 REST API 키를 넣으면 먼저 카카오로 조회합니다. 비워 두면 Google Books, Open Library 순으로 조회합니다.</p>
+    <p class="hint">국내 도서는 카카오 책 검색으로 한글 정보를 가져옵니다. 보통은 비워 두면 되고, 따로 쓰고 싶은 카카오 REST API 키가 있을 때만 넣으세요.</p>
     <label>카카오 REST API 키<input id="kakaoKey" autocomplete="off" spellcheck="false"></label>
     <button id="saveKey">키 저장</button>
 
@@ -140,6 +140,7 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="zxing.min.js"></script>
+<script src="app-config.js"></script>
 <script src="app.js"></script>
 <script src="firebase-config.js"></script>
 <script type="module" src="cloud.js"></script>

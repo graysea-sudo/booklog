@@ -32,7 +32,8 @@ function persist(){
 function saveCats(sync = true){ try { localStorage.setItem(CKEY, JSON.stringify(cats)); } catch {} if (sync && window.Cloud) window.Cloud.saveCats(cats); }
 const catById = id => cats.find(c => c.id === id) || { id, name: (db.records.find(r => r.cat === id) || {}).catName || '기타', kind:'time', color:'#c9b8a6' };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
-const getKakaoKey = () => { try { return localStorage.getItem('booklog.kakao') || ''; } catch { return ''; } };
+// 개인 키(설정에서 입력)가 있으면 그걸, 없으면 앱 공용 키(app-config.js)를 사용
+const getKakaoKey = () => { let k = ''; try { k = localStorage.getItem('booklog.kakao') || ''; } catch {} return k || window.KAKAO_REST_KEY || ''; };
 const DOW = '일월화수목금토';
 
 /* ---------- 공통 UI ---------- */
@@ -91,13 +92,21 @@ async function fromOpenLib(isbn){
   const v = j['ISBN:'+isbn]; if (!v) return null;
   return { title:v.title, authors:(v.authors||[]).map(a=>a.name).join(', '), publisher:(v.publishers||[]).map(p=>p.name).join(', '), pubDate:v.publish_date||'', cover:v.cover && (v.cover.medium||v.cover.small) || '', pages:v.number_of_pages||null, desc:'' };
 }
+// 한국 ISBN(978-89, 979-11)인데 한글 없이 로마자(P'urŭn p'a 같은)로만 온 정보인지
+const isKoreanIsbn = isbn => /^(97889|97911)/.test(isbn);
+const hasHangul = t => /[\uAC00-\uD7A3]/.test(t || '');
+const looksRomanized = b => !hasHangul(b.title) && (/[ŭŏŬŎʻʼ’']/.test(b.title + (b.authors||'')) || /[A-Za-z]/.test(b.title));
 async function lookup(isbn){
   if (db.books[isbn]) return db.books[isbn];
+  let roman = null;
   for (const f of [fromKakao, fromGoogle, fromOpenLib]) {
-    try { const b = await f(isbn); if (b && b.title) return { isbn, ...b }; }
-    catch(e){ console.warn(f.name, e); }
+    try {
+      const b = await f(isbn); if (!b || !b.title) continue;
+      if (isKoreanIsbn(isbn) && looksRomanized(b)) { roman = roman || { isbn, ...b, romanized:true }; continue; }
+      return { isbn, ...b };
+    } catch(e){ console.warn(f.name, e); }
   }
-  return null;
+  return roman;
 }
 
 
@@ -231,7 +240,12 @@ async function handleIsbn(raw){
   $('#isbnIn').value = isbn; $('#results').innerHTML = ''; $('#manualForm').hidden = true;
   setMsg('책 정보를 찾는 중…');
   const b = await lookup(isbn);
-  if (b) pickBook(b);
+  if (b && b.romanized) {
+    // 한글 정보를 못 찾음: 로마자 정보는 참고로만 보여 주고 한글로 직접 입력 받기
+    setMsg(`한글 책 정보를 찾지 못했어요. 참고: ${b.title}${b.authors ? ' / ' + b.authors : ''}. 한글 제목과 저자를 입력해 주세요.`, true);
+    showManual('', isbn); $('#mPub').value = b.publisher || '';
+  }
+  else if (b) pickBook(b);
   else { setMsg('온라인에서 책 정보를 찾지 못했습니다. 직접 입력해 주세요.', true); showManual('', isbn); }
 }
 function renderResults(q){
