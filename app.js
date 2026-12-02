@@ -25,7 +25,7 @@ const getKakaoKey = () => { try { return localStorage.getItem('booklog.kakao') |
 /* ---------- 공통 UI ---------- */
 let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(()=>t.hidden = true, 2400); }
-const TITLES = {cal:'오늘의책장', add:'기록하기', books:'책장', set:'설정'};
+const TITLES = {cal:'오늘의책장', add:'기록하기', team:'함께', books:'책장', set:'설정'};
 function show(v){
   $$('.view').forEach(e => e.classList.toggle('active', e.id === 'v-'+v));
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
@@ -33,6 +33,7 @@ function show(v){
   if (v === 'cal') renderCal();
   if (v === 'books') renderShelf();
   if (v === 'set') renderStat();
+  if (window.Cloud) window.Cloud.onShow(v);
   window.scrollTo(0,0);
 }
 $$('.tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
@@ -315,6 +316,7 @@ $('#recForm').onsubmit = e => {
   if (editingId) { const i = db.records.findIndex(r => r.id === editingId); if (i >= 0) { rec.created = db.records[i].created; db.records[i] = rec; } }
   else db.records.push(rec);
   if (!persist()) return;
+  cloudPut(rec);
   toast(editingId ? '수정했습니다' : '저장했습니다');
   selDate = rec.date; const d = new Date(rec.date+'T00:00'); viewY = d.getFullYear(); viewM = d.getMonth();
   resetForm(); setType(rec.type); show('cal');
@@ -333,6 +335,7 @@ let delArm = null;
 function delRec(id, btn){
   if (delArm !== id) { delArm = id; btn.textContent = '한 번 더 누르면 삭제'; setTimeout(()=>{ if (delArm === id) { delArm = null; btn.textContent = '삭제'; } }, 3000); return; }
   db.records = db.records.filter(r => r.id !== id); delArm = null; persist(); renderCal(); toast('삭제했습니다');
+  if (window.Cloud) window.Cloud.remove(id);
 }
 
 /* ---------- 달력 ---------- */
@@ -436,7 +439,7 @@ $('#importIn').onchange = async e => {
     const ids = new Set(db.records.map(r=>r.id)); let n = 0;
     for (const r of j.records) if (r && r.id && !ids.has(r.id)) { db.records.push(r); n++; }
     Object.assign(db.books, j.books);
-    persist(); $('#setMsg').textContent = `${n}건을 불러왔습니다 (중복 제외).`; renderStat();
+    persist(); if (window.Cloud) window.Cloud.uploadAll(); $('#setMsg').textContent = `${n}건을 불러왔습니다 (중복 제외).`; renderStat();
   } catch(err){ $('#setMsg').textContent = '불러오기 실패: ' + err.message; }
 };
 function renderStat(){
@@ -444,6 +447,13 @@ function renderStat(){
   $('#stat').textContent = `기록 ${db.records.length}건 · 책 ${Object.keys(db.books).length}권 · 누적 ${fmtMin(tot)}`;
   $('#subjects').innerHTML = [...new Set(db.records.filter(r=>r.subject).map(r=>r.subject))].map(s=>`<option value="${esc(s)}">`).join('');
 }
+
+/* ---------- 공유(Firebase) 연동용 ---------- */
+function cloudPut(rec){ if (window.Cloud) window.Cloud.put(rec); }
+window.App = {
+  get db(){ return db; }, persist, toast, esc, fmtMin, ymd, pad, show,
+  refresh(){ const v = (document.querySelector('.view.active')||{}).id; renderStat(); if (v === 'v-cal') renderCal(); if (v === 'v-books') renderShelf(); }
+};
 
 /* ---------- 시작 ---------- */
 load();

@@ -88,7 +88,7 @@ label input,label textarea{color:var(--ink)}
 .shelf .t{font-weight:600}.shelf .s{font-size:13px;color:var(--sub)}
 #bookSearch{margin-bottom:12px}
 
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
 .tabs button{border:0;border-radius:0;background:transparent;min-height:56px;color:var(--sub);font-size:14px}
 .tabs button.on{color:var(--main);font-weight:700}
 
@@ -104,3 +104,17 @@ label input,label textarea{color:var(--ink)}
 .results li:active{background:var(--line)}
 .results li.manual{justify-content:center;border-style:dashed;color:var(--main)}
 .results li.manual .t{font-weight:500}
+
+#tWho{margin:6px 0 4px}
+.rank{list-style:none;margin:0 0 14px;padding:0}
+.rank li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:6px;font-size:15px}
+.rank .no{font-weight:700;color:var(--main);text-align:center}
+.rank .bar{grid-column:2/4;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.rank .bar i{display:block;height:100%;background:var(--book)}
+.rank .v{font-size:13px;color:var(--sub);white-space:nowrap}
+.day .cnt{font-size:11px;font-weight:700;color:#fff;background:var(--study);border-radius:9px;min-width:18px;padding:0 5px;margin-top:3px;text-align:center}
+.who{font-size:12px;font-weight:700;color:var(--main);margin-right:4px}
+.acct-box{padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.acct-box .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.acct-box .btns button{flex:1}
+.code{font-size:22px;font-weight:700;letter-spacing:2px;font-variant-numeric:tabular-nums;user-select:all}

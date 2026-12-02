@@ -1,0 +1,54 @@
+rules_version = '2';
+// 오늘의책장 Firestore 보안 규칙
+// - 그룹 코드(문서 ID)를 아는 로그인 사용자만 그룹에 들어갈 수 있음 (그룹 목록 조회는 불가)
+// - 그룹 멤버만 그 그룹의 기록을 볼 수 있음
+// - 기록은 본인 것만 쓰고 고치고 지울 수 있음
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMember(g) {
+      return signedIn() && exists(/databases/$(database)/documents/groups/$(g)/members/$(request.auth.uid));
+    }
+    function validName(n) { return n is string && n.size() > 0 && n.size() <= 30; }
+
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /groups/{g} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && g.size() >= 8 && g.size() <= 20
+        && request.resource.data.createdBy == request.auth.uid
+        && validName(request.resource.data.name);
+      allow update: if signedIn() && resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdBy == resource.data.createdBy
+        && validName(request.resource.data.name);
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if isMember(g);
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/groups/$(g))
+          && validName(request.resource.data.name);
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+
+      match /records/{rid} {
+        function validRec(d) {
+          return d.uid == request.auth.uid
+            && d.id == rid
+            && d.type in ['book', 'study']
+            && d.date is string && d.date.size() == 10
+            && d.minutes is int && d.minutes > 0 && d.minutes <= 1440
+            && (!('memo' in d) || (d.memo is string && d.memo.size() <= 5000));
+        }
+        allow read: if isMember(g);
+        allow create: if isMember(g) && validRec(request.resource.data);
+        allow update: if isMember(g) && resource.data.uid == request.auth.uid && validRec(request.resource.data);
+        allow delete: if isMember(g) && resource.data.uid == request.auth.uid;
+      }
+    }
+  }
+}
