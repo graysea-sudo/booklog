@@ -184,3 +184,6 @@ label input{color:var(--ink)}
 
 .test-banner{position:fixed;left:0;right:0;top:0;z-index:30;background:#4a3b3e;color:#fff;text-align:center;font-size:12px;padding:calc(var(--safe-t) + 4px) 8px 4px}
 main{padding-top:calc(var(--safe-t) + 36px)}
+
+.copy-day{display:flex;width:100%;margin-top:14px;min-height:50px;font-size:16px;font-weight:600;color:var(--pink);border:1.5px solid var(--pink);background:var(--card)}
+.hint.center{text-align:center;font-size:12px}

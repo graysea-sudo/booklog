@@ -419,6 +419,66 @@ $('#pSave').onclick = () => {
 };
 function renderHome(){ renderCal(); if (!dirty) loadRows(); renderRows(); }
 
+/* ---------- 이 날 기록 표로 복사 ---------- */
+function dayTable(date){
+  const d = new Date(date + 'T00:00');
+  const title = `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
+  const order = id => { const i = cats.findIndex(c => c.id === id); return i < 0 ? 999 : i; };
+  const recs = db.records.filter(r => r.date === date && r.minutes > 0).sort((a,b) => order(a.cat) - order(b.cat));
+  const total = fmtMin(recs.reduce((a,r) => a + r.minutes, 0));
+  // 붙여넣을 때 모양이 유지되도록 모두 인라인 스타일 (네이버 카페 글쓰기 등)
+  const B = '1px solid #ecc9cf';
+  const head = `background:#ef8fa6;color:#ffffff;font-weight:bold;font-size:17px;text-align:center;padding:10px;border:${B};`;
+  const catTd = `background:#fde3e9;color:#4a3b3e;font-size:15px;padding:8px 12px;border:${B};width:50%;`;
+  const timeTd = `background:#ffffff;color:#4a3b3e;font-size:15px;padding:8px 12px;border:${B};font-weight:bold;`;
+  const body = `background:#ffffff;color:#4a3b3e;font-size:14px;padding:10px 12px;border:${B};line-height:1.6;`;
+  const sub = 'color:#9a8a8d;font-size:13px;';
+  let html = `<table style="border-collapse:collapse;width:100%;max-width:560px;"><tbody><tr><td colspan="2" style="${head}">${esc(title)}</td></tr>`;
+  const lines = [`[${title}]`];
+  for (const r of recs) {
+    const c = catById(r.cat), b = r.isbn ? db.books[r.isbn] : null;
+    const pages = (r.p1 || r.p2) ? `${r.p1||'?'}~${r.p2||'?'}쪽` : '';
+    html += `<tr><td style="${catTd}">${esc(c.name)}</td><td style="${timeTd}">${esc(fmtMin(r.minutes))}</td></tr>`;
+    let inner = '';
+    if (b) {
+      if (b.cover) inner += `<img src="${esc(b.cover)}" width="90" style="width:90px;border-radius:4px;display:block;margin-bottom:6px;">`;
+      inner += `<b>${esc(b.title)}</b>`;
+      if (b.authors) inner += ` <span style="${sub}">(${esc(b.authors)})</span>`;
+      if (pages) inner += ` ${esc(pages)}`;
+    }
+    if (r.memo) inner += (inner ? '<br>' : '') + `<span style="${sub}">${esc(r.memo).replace(/\n/g, '<br>')}</span>`;
+    if (inner) html += `<tr><td colspan="2" style="${body}">${inner}</td></tr>`;
+    lines.push(`■ ${c.name} | ${fmtMin(r.minutes)}` + (b ? `\n   《${b.title}》${b.authors ? ' (' + b.authors + ')' : ''}${pages ? ' ' + pages : ''}` : '') + (r.memo ? `\n   ${r.memo.replace(/\n/g, ' ')}` : ''));
+  }
+  html += `<tr><td style="${catTd}font-weight:bold;">합계</td><td style="${timeTd}color:#e7798a;">${esc(total)}</td></tr></tbody></table>`;
+  lines.push(`합계 ${total}`);
+  return { html, text: lines.join('\n'), count: recs.length };
+}
+async function copyDay(){
+  if (dirty) return toast('먼저 "입력"을 눌러 저장해 주세요');
+  const t = dayTable(selDate);
+  if (!t.count) return toast('이 날 입력한 기록이 없어요');
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([t.html], {type:'text/html'}), 'text/plain': new Blob([t.text], {type:'text/plain'}) })]);
+      return toast('표로 복사했어요. 글쓰기 화면에 붙여넣으세요');
+    }
+  } catch(e){ console.warn('clipboard.write', e); }
+  // 예전 방식: 화면 밖에 표를 그려 선택 후 복사
+  const box = document.createElement('div');
+  box.contentEditable = 'true'; box.style.cssText = 'position:fixed;left:-9999px;top:0;';
+  box.innerHTML = t.html; document.body.appendChild(box);
+  const range = document.createRange(); range.selectNodeContents(box);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  let ok = false; try { ok = document.execCommand('copy'); } catch {}
+  sel.removeAllRanges(); box.remove();
+  if (ok) return toast('표로 복사했어요. 글쓰기 화면에 붙여넣으세요');
+  try { await navigator.clipboard.writeText(t.text); toast('글자로 복사했어요'); }
+  catch { toast('복사하지 못했어요'); }
+}
+$('#copyDay').onclick = copyDay;
+window.__dayTable = dayTable;
+
 /* ---------- 항목 추가 (오늘 화면) ---------- */
 let addOpen = false, addColor = '';
 function addCatHtml(){
