@@ -181,9 +181,3 @@ label input{color:var(--ink)}
 .swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .swatches .sw{width:32px;height:32px;min-height:0;padding:0;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line)}
 .swatches .sw.on{box-shadow:0 0 0 2px var(--ink)}
-
-.level{display:flex;align-items:flex-end;gap:6px;margin-top:6px;flex-wrap:wrap}
-.level label{margin:0;font-size:11px;display:flex;flex-direction:column}
-.level input{width:78px;padding:4px 6px;margin:2px 0 0;font-size:15px;text-align:center}
-.level a{font-size:13px;color:var(--pink);padding:6px 2px}
-.lv-badge{display:inline-block;font-size:12px;font-weight:600;color:light-dark(#8a5a2b,#f3c9a0);background:light-dark(#fdeedd,#4a3628);border-radius:8px;padding:1px 8px;margin:2px 0}

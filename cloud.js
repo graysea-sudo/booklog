@@ -33,7 +33,7 @@ function toRemote(rec){
   out.minutes = Math.round(+out.minutes || 0);
   if (rec.type === 'book' && rec.isbn) {
     const b = db.books[rec.isbn] || {};
-    out.book = { title:b.title||'', authors:b.authors||'', publisher:b.publisher||'', cover:b.cover||'', pubDate:b.pubDate||'', lexile:b.lexile||'', ar:b.ar||'' };
+    out.book = { title:b.title||'', authors:b.authors||'', publisher:b.publisher||'', cover:b.cover||'', pubDate:b.pubDate||'' };
   }
   out.uid = state.user.uid;
   out.name = state.profile && state.profile.name || '';
@@ -65,10 +65,6 @@ const Cloud = window.Cloud = {
   saveCats(list){
     if (!state.user) return;
     fb.setDoc(fb.doc(fs, 'users', state.user.uid), { cats: list }, { merge:true }).catch(e => console.warn('cats', e));
-  },
-  bookChanged(isbn){
-    if (!state.group) return;
-    clearTimeout(Cloud._bt); Cloud._bt = setTimeout(() => { for (const r of A.db.records) if (r.isbn === isbn && r.minutes > 0) Cloud.put(r); }, 1500);
   },
   onShow(v){ if (v === 'team') renderTeam(); if (v === 'set') renderAcct(); }
 };
@@ -253,7 +249,6 @@ function renderTeam(){
     const parts = [fmtMin(r.minutes)]; if (r.p1 || r.p2) parts.push(`${r.p1||'?'}~${r.p2||'?'}쪽`);
     return `<li>${pic}<div class="info"><div class="s"><span class="who">${esc(nameOf(r))}</span></div>
       <div class="t"><span class="tag" style="background:${esc(color)}">${esc(label)}</span>${esc(b.title || '')}</div>
-      ${A.levelBadge(b) ? `<div class="lv-badge">${esc(A.levelBadge(b))}</div>` : ''}
       <div class="s">${esc(parts.join(' · '))}</div>${r.memo?`<div class="memo">${esc(r.memo)}</div>`:''}</div></li>`;
   }).join('') : '<li class="empty" style="display:block;border:0;background:none">이 날의 기록이 없습니다.</li>';
 }
