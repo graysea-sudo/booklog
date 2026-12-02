@@ -461,6 +461,7 @@ $('#bookSearch').oninput = renderShelf;
 /* ---------- 설정 › 기록 항목 ---------- */
 function renderCatEdit(){
   $('#catEdit').innerHTML = cats.map((c,i) => `<li data-i="${i}">
+    <span class="handle" aria-label="끌어서 순서 바꾸기"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span>
     <button class="sw" data-act="color" style="background:${esc(c.color)}" aria-label="색 바꾸기"></button>
     <input data-f="name" value="${esc(c.name)}" maxlength="12">
     <select data-f="kind"><option value="book"${c.kind==='book'?' selected':''}>책</option><option value="time"${c.kind!=='book'?' selected':''}>시간만</option></select>
@@ -472,6 +473,34 @@ $('#catEdit').addEventListener('change', e => {
   if (f === 'kind') c.kind = e.target.value;
   saveCats(); dirty = false;
 });
+// 손잡이를 위아래로 끌어 순서 바꾸기 (터치/마우스 공통)
+let drag = null;
+$('#catEdit').addEventListener('pointerdown', e => {
+  const h = e.target.closest('.handle'); if (!h) return;
+  e.preventDefault();
+  const li = h.closest('li'), items = [...$('#catEdit').children];
+  drag = { li, from: items.indexOf(li), to: items.indexOf(li), y0: e.clientY, items, rects: items.map(x => x.getBoundingClientRect()), id: e.pointerId };
+  h.setPointerCapture(e.pointerId); li.classList.add('dragging');
+});
+$('#catEdit').addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dy = e.clientY - drag.y0, r = drag.rects[drag.from], mid = r.top + r.height/2 + dy;
+  drag.li.style.transform = `translateY(${dy}px)`;
+  const to = drag.rects.filter((x, i) => i !== drag.from && x.top + x.height/2 < mid).length;
+  drag.to = to;
+  const step = r.height + 6;
+  drag.items.forEach((it, i) => { if (it === drag.li) return;
+    const shift = (drag.from < to && i > drag.from && i <= to) ? -step : (drag.from > to && i < drag.from && i >= to) ? step : 0;
+    it.style.transform = shift ? `translateY(${shift}px)` : ''; });
+});
+function endDrag(e){
+  if (!drag || e.pointerId !== drag.id) return;
+  const { from, to } = drag; drag = null;
+  if (from !== to) { const [c] = cats.splice(from, 1); cats.splice(to, 0, c); saveCats(); dirty = false; }
+  renderCatEdit();
+}
+$('#catEdit').addEventListener('pointerup', endDrag);
+$('#catEdit').addEventListener('pointercancel', endDrag);
 let catDelArm = -1;
 $('#catEdit').addEventListener('click', e => {
   const btn = e.target.closest('button'); if (!btn) return;

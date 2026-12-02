@@ -139,7 +139,10 @@ label input{color:var(--ink)}
 
 /* ---- 설정 ---- */
 .cat-edit{list-style:none;margin:0 0 8px;padding:0}
-.cat-edit li{display:grid;grid-template-columns:auto 1fr 92px auto;gap:6px;align-items:center;margin-bottom:6px}
+.cat-edit li{display:grid;grid-template-columns:auto auto 1fr 88px auto;gap:6px;align-items:center;margin-bottom:6px;position:relative;transition:transform .15s}
+.cat-edit li.dragging{transition:none;z-index:2;background:var(--bg);box-shadow:0 6px 16px rgba(0,0,0,.12);border-radius:12px}
+.cat-edit .handle{width:36px;height:44px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab;color:var(--sub)}
+.cat-edit .handle svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .cat-edit input,.cat-edit select{margin:0}
 .cat-edit .sw{width:30px;height:30px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);padding:0;min-height:0}
 .cat-edit .del{width:40px;padding:0;color:var(--danger)}
