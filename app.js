@@ -105,7 +105,7 @@ function renderBookCard(){
   const img = curBook.cover ? `<img src="${esc(curBook.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="cover">표지 없음</div>`;
   if (curBook.manual) {
     c.innerHTML = `${img}<div style="flex:1">
-      <div class="bm">ISBN ${esc(curBook.isbn)} · 정보를 찾지 못해 직접 입력해 주세요</div>
+      <div class="bm">${isRealIsbn(curBook.isbn) ? 'ISBN '+esc(curBook.isbn)+' · ' : ''}책 정보를 직접 입력해 주세요</div>
       <input id="mTitle" placeholder="제목" value="${esc(curBook.title||'')}">
       <input id="mAuthor" placeholder="저자" value="${esc(curBook.authors||'')}">
       <input id="mPub" placeholder="출판사" value="${esc(curBook.publisher||'')}"></div>`;
@@ -119,7 +119,7 @@ function renderBookCard(){
       <div class="bt">${esc(curBook.title)}</div>
       <div class="bm">${esc(curBook.authors)}</div>
       <div class="bm">${esc([curBook.publisher, curBook.pubDate].filter(Boolean).join(' · '))}</div>
-      <div class="bm">ISBN ${esc(curBook.isbn)}${curBook.pages ? ' · '+esc(curBook.pages)+'쪽' : ''}</div>
+      <div class="bm">${isRealIsbn(curBook.isbn) ? 'ISBN '+esc(curBook.isbn) : '직접 입력한 책'}${curBook.pages ? ' · '+esc(curBook.pages)+'쪽' : ''}</div>
       ${read.length ? `<div class="bm">지금까지 ${read.length}회, 총 ${fmtMin(tot)} 읽음</div>` : ''}</div>`;
     const last = read.sort((a,b)=>b.date.localeCompare(a.date))[0];
     if (last && last.p2 && !$('#fP1').value && !editingId) $('#fP1').value = last.p2;
@@ -128,15 +128,73 @@ function renderBookCard(){
 async function handleIsbn(raw){
   const isbn = normIsbn(raw);
   if (!validIsbn13(isbn)) { setMsg('올바른 ISBN이 아닙니다: ' + raw, true); return; }
-  $('#isbnIn').value = isbn;
+  $('#isbnIn').value = isbn; $('#results').innerHTML = '';
   setMsg('책 정보를 찾는 중…');
   const b = await lookup(isbn);
   if (b) { curBook = b; setMsg(''); }
   else { curBook = { isbn, title:'', authors:'', publisher:'', cover:'', manual:true }; setMsg('온라인에서 책 정보를 찾지 못했습니다. 아래에 직접 입력해 주세요.', true); }
   renderBookCard();
 }
-$('#isbnGo').onclick = () => handleIsbn($('#isbnIn').value);
-$('#isbnIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); handleIsbn(e.target.value); } };
+const isRealIsbn = k => /^97[89]\d{10}$/.test(k||'');
+
+/* ---------- 제목으로 찾기 / 직접 입력 ---------- */
+async function titleFromKakao(q){
+  const key = getKakaoKey(); if (!key) return null;
+  const j = await fetchJson('https://dapi.kakao.com/v3/search/book?target=title&size=15&query='+encodeURIComponent(q), {headers:{Authorization:'KakaoAK '+key}});
+  return (j.documents||[]).map(d => ({ isbn: normIsbn((d.isbn||'').split(' ').pop()), title:d.title, authors:(d.authors||[]).join(', '), publisher:d.publisher, pubDate:(d.datetime||'').slice(0,10), cover:d.thumbnail, pages:null }));
+}
+async function titleFromGoogle(q){
+  const j = await fetchJson('https://www.googleapis.com/books/v1/volumes?maxResults=15&q=intitle:'+encodeURIComponent(q));
+  return (j.items||[]).map(it => { const v = it.volumeInfo||{};
+    const ids = v.industryIdentifiers||[]; const i13 = ids.find(x=>x.type==='ISBN_13'), i10 = ids.find(x=>x.type==='ISBN_10');
+    return { isbn: i13 ? i13.identifier : i10 ? normIsbn(i10.identifier) : '', title:[v.title, v.subtitle].filter(Boolean).join(' : '), authors:(v.authors||[]).join(', '), publisher:v.publisher||'', pubDate:v.publishedDate||'', cover:((v.imageLinks||{}).thumbnail||'').replace(/^http:/,'https:'), pages:v.pageCount||null };
+  });
+}
+let results = [];
+function manualKey(){ return 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
+function pickBook(b){
+  if (!b.isbn || !isRealIsbn(b.isbn)) b.isbn = b.isbn && db.books[b.isbn] ? b.isbn : manualKey();
+  curBook = db.books[b.isbn] || b;
+  $('#results').innerHTML = ''; setMsg(''); renderBookCard();
+  $('#bookCard').scrollIntoView({behavior:'smooth', block:'center'});
+}
+function startManual(title){
+  curBook = { isbn: manualKey(), title: title||'', authors:'', publisher:'', cover:'', manual:true };
+  $('#results').innerHTML = ''; setMsg(''); renderBookCard();
+  const t = $('#mTitle'); if (t) t.focus();
+}
+function renderResults(q){
+  const box = $('#results');
+  box.innerHTML = results.map((b,i) => `<li data-i="${i}">
+    ${b.cover?`<img class="cover" src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer">`:'<div class="cover">책</div>'}
+    <div class="info"><div class="t">${b.saved?'<span class="tag book">내 책장</span>':''}${esc(b.title)}</div>
+    <div class="s">${esc([b.authors, b.publisher, (b.pubDate||'').slice(0,4)].filter(Boolean).join(' · '))}</div></div></li>`).join('')
+    + `<li class="manual" data-manual="1"><div class="info"><div class="t">찾는 책이 없나요? "${esc(q)}" 직접 입력하기</div></div></li>`;
+  box.querySelectorAll('[data-i]').forEach(li => li.onclick = () => pickBook({...results[+li.dataset.i]}));
+  box.querySelector('[data-manual]').onclick = () => startManual(q);
+}
+async function searchTitle(q){
+  q = q.trim(); if (!q) { setMsg('ISBN이나 책 제목을 입력해 주세요', true); return; }
+  curBook = null; renderBookCard(); setMsg('"'+q+'" 검색 중…');
+  const ql = q.toLowerCase();
+  const local = Object.values(db.books).filter(b => (b.title+' '+(b.authors||'')).toLowerCase().includes(ql)).map(b => ({...b, saved:true}));
+  let online = [];
+  for (const f of [titleFromKakao, titleFromGoogle]) {
+    try { const r = await f(q); if (r && r.length) { online = r; break; } } catch(e){ console.warn(e); }
+  }
+  const seen = new Set(local.map(b=>b.isbn));
+  results = [...local, ...online.filter(b => b.title && !(b.isbn && seen.has(b.isbn)))];
+  setMsg(results.length ? '책을 골라 주세요' : '검색 결과가 없습니다. 아래에서 직접 입력할 수 있어요.', !results.length);
+  renderResults(q);
+}
+function search(){
+  const v = $('#isbnIn').value.trim();
+  const digits = v.replace(/[-\s]/g,'');
+  if (/^\d{9}[\dXx]$|^\d{13}$/.test(digits)) handleIsbn(v); else searchTitle(v);
+}
+$('#isbnGo').onclick = search;
+$('#isbnIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
+$('#manualBtn').onclick = () => startManual($('#isbnIn').value.replace(/^[\d\s-]+$/,'').trim());
 
 /* ---------- 바코드 스캐너 (ZXing) ---------- */
 function makeReader(){
@@ -215,7 +273,7 @@ $('#photoIn').onchange = async e => {
   finally { URL.revokeObjectURL(url); }
 };
 
-/* ---------- 시간 입력 / 타이머 ---------- */
+/* ---------- 시간 입력 ---------- */
 function syncFromTimes(){
   const s = $('#fStart').value, e = $('#fEnd').value; if (!s || !e) return;
   let m = (+e.slice(0,2)*60 + +e.slice(3)) - (+s.slice(0,2)*60 + +s.slice(3)); if (m < 0) m += 1440;
@@ -223,31 +281,13 @@ function syncFromTimes(){
 }
 $('#fStart').onchange = syncFromTimes; $('#fEnd').onchange = syncFromTimes;
 
-let tStart = null, tAcc = 0, tInt = null;
-const tNow = () => tAcc + (tStart ? Date.now() - tStart : 0);
-function tDraw(){ const s = Math.floor(tNow()/1000); $('#tDisp').textContent = `${pad(Math.floor(s/3600))}:${pad(Math.floor(s/60)%60)}:${pad(s%60)}`; }
-$('#tBtn').onclick = () => {
-  if (tStart) { // 정지
-    tAcc = tNow(); tStart = null; clearInterval(tInt); $('#tBtn').textContent = '이어서 시작';
-    const m = Math.max(1, Math.round(tAcc/60000));
-    $('#fH').value = Math.floor(m/60); $('#fM').value = m%60;
-    const end = new Date(); $('#fEnd').value = `${pad(end.getHours())}:${pad(end.getMinutes())}`;
-    toast(`${fmtMin(m)}을 입력했습니다`);
-  } else {
-    if (!tAcc && !$('#fStart').value) { const d = new Date(); $('#fStart').value = `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
-    tStart = Date.now(); tInt = setInterval(tDraw, 1000); $('#tBtn').textContent = '정지';
-  }
-  tDraw();
-};
-$('#tReset').onclick = () => { tStart = null; tAcc = 0; clearInterval(tInt); $('#tBtn').textContent = '타이머 시작'; tDraw(); };
 
 /* ---------- 저장 ---------- */
 function resetForm(){
   editingId = null; curBook = null; renderBookCard(); setMsg('');
-  $('#recForm').reset(); $('#isbnIn').value = '';
+  $('#recForm').reset(); $('#isbnIn').value = ''; $('#results').innerHTML = '';
   $('#fDate').value = ymd(new Date());
   $('#cancelEdit').hidden = true; $('#saveBtn').textContent = '저장';
-  $('#tReset').onclick();
 }
 $('#cancelEdit').onclick = () => { resetForm(); show('cal'); };
 $('#recForm').onsubmit = e => {
@@ -284,7 +324,7 @@ function editRec(id){
   resetForm(); editingId = id; setType(r.type);
   $('#fDate').value = r.date; $('#fStart').value = r.start||''; $('#fEnd').value = r.end||'';
   $('#fH').value = Math.floor(r.minutes/60); $('#fM').value = r.minutes%60; $('#fMemo').value = r.memo||'';
-  if (r.type === 'book') { curBook = db.books[r.isbn] || {isbn:r.isbn,title:'',manual:true}; $('#fP1').value = r.p1||''; $('#fP2').value = r.p2||''; $('#isbnIn').value = r.isbn; renderBookCard(); }
+  if (r.type === 'book') { curBook = db.books[r.isbn] || {isbn:r.isbn,title:'',manual:true}; $('#fP1').value = r.p1||''; $('#fP2').value = r.p2||''; renderBookCard(); }
   else $('#fSubject').value = r.subject||'';
   $('#cancelEdit').hidden = false; $('#saveBtn').textContent = '수정 저장';
   show('add');
@@ -371,7 +411,7 @@ function renderShelf(){
     <div class="s">${s.n}회 · 총 ${fmtMin(s.m)}</div><div class="s">${s.first}${s.first!==s.last?' ~ '+s.last:''}</div>
     <button style="margin-top:6px;min-height:34px;font-size:13px" data-isbn="${esc(b.isbn)}">이어서 기록</button></div></li>`; }).join('')
     : `<li class="empty" style="display:block;border:0;background:none">${q?'검색 결과가 없습니다.':'아직 기록한 책이 없습니다.'}</li>`;
-  $$('#shelf [data-isbn]').forEach(btn => btn.onclick = () => { resetForm(); setType('book'); curBook = db.books[btn.dataset.isbn]; $('#isbnIn').value = curBook.isbn; renderBookCard(); show('add'); });
+  $$('#shelf [data-isbn]').forEach(btn => btn.onclick = () => { resetForm(); setType('book'); curBook = db.books[btn.dataset.isbn]; renderBookCard(); show('add'); });
 }
 $('#bookSearch').oninput = renderShelf;
 

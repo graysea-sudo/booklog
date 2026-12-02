@@ -45,13 +45,15 @@
     <div id="bookPart">
       <button class="primary big" id="scanBtn">바코드 스캔해서 책 찾기</button>
       <div class="row">
-        <input id="isbnIn" inputmode="numeric" placeholder="ISBN 직접 입력 (13자리)" maxlength="17">
-        <button id="isbnGo">조회</button>
+        <input id="isbnIn" type="search" enterkeyhint="search" placeholder="책 제목 또는 ISBN">
+        <button id="isbnGo">검색</button>
       </div>
       <label class="photo-btn">사진으로 바코드 읽기
         <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
       </label>
+      <button type="button" class="ghost" id="manualBtn" style="width:100%;margin-top:10px">검색 없이 직접 입력하기</button>
       <div id="lookupMsg" class="msg"></div>
+      <ul class="recs results" id="results"></ul>
       <div id="bookCard" class="book-card" hidden></div>
     </div>
 
@@ -71,11 +73,6 @@
           <input type="number" id="fM" min="0" max="59" inputmode="numeric" placeholder="0"><span>분</span>
         </div>
       </label>
-      <div class="timer">
-        <span id="tDisp">00:00:00</span>
-        <button type="button" id="tBtn">타이머 시작</button>
-        <button type="button" id="tReset" class="ghost">초기화</button>
-      </div>
       <div class="two" id="pagePart">
         <label>시작 쪽<input type="number" id="fP1" min="0" inputmode="numeric"></label>
         <label>끝 쪽<input type="number" id="fP2" min="0" inputmode="numeric"></label>
