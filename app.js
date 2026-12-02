@@ -1,4 +1,4 @@
-/* 책갈피 - 서버 없이 기기 안(localStorage)에만 저장하는 독서·공부 기록 앱 */
+/* 오늘의책장 - 서버 없이 기기 안(localStorage)에만 저장하는 독서·공부 기록 앱 */
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
@@ -25,7 +25,7 @@ const getKakaoKey = () => { try { return localStorage.getItem('booklog.kakao') |
 /* ---------- 공통 UI ---------- */
 let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(()=>t.hidden = true, 2400); }
-const TITLES = {cal:'달력', add:'기록하기', books:'책장', set:'설정'};
+const TITLES = {cal:'오늘의책장', add:'기록하기', books:'책장', set:'설정'};
 function show(v){
   $$('.view').forEach(e => e.classList.toggle('active', e.id === 'v-'+v));
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
