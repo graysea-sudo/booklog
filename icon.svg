@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#f9c9d3"/>
-  <circle cx="256" cy="270" r="190" fill="#fde3e9"/>
+  <rect width="512" height="512" fill="#1f3a5f"/>
+  <circle cx="256" cy="270" r="190" fill="#284a75"/>
   <!-- body -->
-  <path d="M136 430 Q136 330 256 322 Q376 330 376 430 Z" fill="#ef8fa6"/>
+  <path d="M136 430 Q136 330 256 322 Q376 330 376 430 Z" fill="#d9822b"/>
   <!-- neck -->
   <rect x="236" y="290" width="40" height="40" rx="12" fill="#f2c9a0"/>
   <!-- head -->
@@ -30,5 +30,5 @@
   <!-- hands -->
   <circle cx="134" cy="372" r="18" fill="#f6d2ad"/><circle cx="378" cy="372" r="18" fill="#f6d2ad"/>
   <!-- book cover edge -->
-  <path d="M126 410 Q206 402 256 428 Q306 402 386 410 L386 418 Q306 410 256 436 Q206 410 126 418 Z" fill="#ef8fa6"/>
+  <path d="M126 410 Q206 402 256 428 Q306 402 386 410 L386 418 Q306 410 256 436 Q206 410 126 418 Z" fill="#d9822b"/>
 </svg>
