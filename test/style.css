@@ -154,7 +154,7 @@ label input{color:var(--ink)}
 .code{font-size:22px;font-weight:700;letter-spacing:2px;font-variant-numeric:tabular-nums;user-select:all;color:var(--pink)}
 
 /* ---- 탭 ---- */
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
 .tabs button{border:0;border-radius:0;background:transparent;min-height:58px;color:var(--sub);font-size:12px;flex-direction:column;gap:2px}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .tabs button.on{color:var(--pink);font-weight:700}
@@ -196,3 +196,29 @@ main{padding-top:calc(var(--safe-t) + 36px)}
 .more-book{display:flex;gap:6px;margin:6px 12px 0}
 .more-book button{flex:1;min-height:38px;font-size:13px;gap:4px;background:var(--soft);color:var(--ink)}
 .more-book svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---- 분석 ---- */
+.sub-tabs{display:flex;gap:6px;margin-bottom:10px}
+.sub-tabs button{min-height:36px;border-radius:18px;padding:0 16px;font-size:14px}
+.sub-tabs button.on{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:700}
+.sec-head{display:flex;align-items:center;gap:10px;margin:18px 0 8px;color:var(--ink);font-size:15px}
+.pill{background:var(--pink);color:#fff;font-weight:700;border-radius:20px;padding:6px 16px;font-size:15px}
+.chart-card{background:var(--card);border-radius:20px;padding:10px 8px 10px;box-shadow:0 6px 20px light-dark(rgba(239,143,166,.14),rgba(0,0,0,.3))}
+#sChart{position:relative;height:260px}#sChart svg{position:absolute;inset:0;width:100%;height:100%}
+.legend2{display:flex;justify-content:center;gap:16px;font-size:13px;color:var(--sub)}
+.legend2 i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:0}
+.sum-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.sum-row div{background:var(--card);border-radius:14px;padding:10px;text-align:center;border:1px solid var(--line)}
+.sum-row b{display:block;font-size:18px;white-space:nowrap}
+.sum-row span{font-size:12px;color:var(--sub)}
+.filter{display:flex;gap:6px;margin-bottom:8px;padding-bottom:2px}
+.filter button{flex:none;min-height:34px;border-radius:17px;padding:0 14px;font-size:14px}
+.filter button.on{background:var(--ink);color:var(--card);border-color:var(--ink);font-weight:700}
+.scroll{overflow-x:auto;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
+.sday{min-height:70px;border-top:1px solid var(--line);padding:4px 2px;display:flex;flex-direction:column;gap:2px;cursor:pointer;overflow:hidden}
+.sday .n{font-size:13px;padding-left:2px}
+.sday.sun .n{color:var(--sun)}.sday.sat .n{color:var(--sat)}.sday.out{opacity:.3}
+.sday.today .n{background:var(--butter);border-radius:8px;width:max-content;padding:0 5px}
+.st-cat{display:flex;align-items:center;gap:2px;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-cat i{width:5px;height:5px;border-radius:50%;flex:none}
+.st-time{font-size:11px;font-weight:700;color:#4a3b3e;border-radius:6px;padding:1px 4px;width:max-content}

@@ -46,6 +46,7 @@ function show(v){
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'home') renderHome();
   if (v === 'books') renderShelf();
+  if (v === 'stats') renderStats();
   if (v === 'set') { renderCatEdit(); renderStat(); }
   if (window.Cloud) window.Cloud.onShow(v);
   window.scrollTo(0,0);
@@ -617,6 +618,72 @@ $('#rows').addEventListener('click', e => {
     renderRows(); toast(`"${name}" 항목을 추가했어요`);
   }
 }, true);
+
+/* ---------- 분석: 월간 ---------- */
+let sY = now.getFullYear(), sM = now.getMonth(), sFilter = '';
+function moveStat(dm){ const d = new Date(sY, sM + dm, 1); sY = d.getFullYear(); sM = d.getMonth(); renderStats(); }
+$('#sPrevM').onclick = () => moveStat(-1); $('#sNextM').onclick = () => moveStat(1);
+$('#sPrevY').onclick = () => moveStat(-12); $('#sNextY').onclick = () => moveStat(12);
+function monthStats(){
+  const last = new Date(sY, sM+1, 0).getDate(), today = new Date();
+  const isCur = sY === today.getFullYear() && sM === today.getMonth(), future = new Date(sY, sM, 1) > today;
+  const upto = future ? 0 : isCur ? today.getDate() : last; // 지금까지 지난 날 수
+  const pre = `${sY}-${pad(sM+1)}-`;
+  const recs = db.records.filter(r => r.date.startsWith(pre) && r.minutes > 0 && +r.date.slice(8) <= upto);
+  const per = cats.map(c => { const rs = recs.filter(r => r.cat === c.id); const days = new Set(rs.map(r => r.date)).size;
+    return { c, days, off: upto - days, min: rs.reduce((a,r)=>a+r.minutes,0) }; });
+  return { last, upto, per, recs, activeDays: new Set(recs.map(r => r.date)).size, total: recs.reduce((a,r)=>a+r.minutes,0) };
+}
+function drawChart(st){
+  const box = $('#sChart'), svg = box.querySelector('svg'), W = box.clientWidth, H = box.clientHeight;
+  if (!W) return;
+  const L = 34, R = 8, Tp = 22, B = 44, cw = W - L - R, ch = H - Tp - B;
+  const max = Math.max(5, Math.ceil(Math.max(st.upto, ...st.per.map(p => p.days)) / 5) * 5);
+  const y = v => Tp + ch - v / max * ch;
+  let g = '';
+  for (let v = 0; v <= max; v += max > 20 ? 10 : 5) g += `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--sub)">${v}</text>`;
+  const n = st.per.length, slot = cw / Math.max(n, 1), bw = Math.min(26, slot * 0.28);
+  st.per.forEach((p, i) => {
+    const cx = L + slot * i + slot / 2;
+    const bar = (x, v, fill, bold) => `<rect x="${x}" y="${y(v)}" width="${bw}" height="${Math.max(0, Tp + ch - y(v))}" rx="3" fill="${fill}"/>`
+      + `<text x="${x + bw/2}" y="${y(v) - 5}" text-anchor="middle" font-size="13" font-weight="${bold ? 700 : 500}" fill="${bold ? 'var(--ink)' : 'var(--sub)'}">${v}</text>`;
+    g += bar(cx - bw - 2, p.days, esc(p.c.color), true) + bar(cx + 2, Math.max(0, p.off), '#d9d1d3', false);
+    const name = W < 380 && p.c.name.length > 4 ? p.c.name.slice(0, 4) + '…' : p.c.name;
+    g += `<text x="${cx}" y="${H - B + 20}" text-anchor="middle" font-size="12" fill="var(--ink)">${esc(name)}</text>`;
+    g += `<text x="${cx}" y="${H - B + 36}" text-anchor="middle" font-size="11" fill="var(--sub)">${p.min ? esc(shortMin(p.min)) : ''}</text>`;
+  });
+  g += `<text x="4" y="12" font-size="11" fill="var(--sub)">(일)</text>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+}
+const statRO = new ResizeObserver(() => { if ($('#v-stats').classList.contains('active')) drawChart(monthStats()); });
+statRO.observe($('#sChart'));
+function renderStats(){
+  const st = monthStats(), m = sM + 1;
+  $('#sTitle').textContent = `${sY}년 ${m}월`;
+  $('#sProgTitle').textContent = `${m}월 학습 진행률`;
+  $('#sRange').textContent = st.upto ? `${m}.1 ~ ${m}.${st.upto}` : '아직 시작 전';
+  drawChart(st);
+  $('#sSum').innerHTML = `<div><b>${st.activeDays}</b><span>기록한 날 / ${st.upto}일</span></div><div><b>${esc(fmtMin(st.total))}</b><span>총 시간</span></div><div><b>${st.activeDays ? esc(fmtMin(Math.round(st.total / st.activeDays))) : '0분'}</b><span>기록한 날 평균</span></div>`;
+  $('#sTimeTitle').textContent = `${m}월 학습시간`;
+  if (sFilter && !cats.some(c => c.id === sFilter)) sFilter = '';
+  $('#sFilter').innerHTML = [['', '전체']].concat(cats.map(c => [c.id, c.name])).map(([id, n]) => `<button class="${id === sFilter ? 'on' : ''}" data-f="${esc(id)}">${esc(n)}</button>`).join('');
+  $$('#sFilter button').forEach(b => b.onclick = () => { sFilter = b.dataset.f; renderStats(); });
+  // 달력: 전체면 그날 한 항목 이름, 항목을 고르면 그날 시간
+  const pre = `${sY}-${pad(m)}-`, map = {};
+  for (const r of db.records) if (r.date.startsWith(pre) && r.minutes > 0) (map[r.date] ||= []).push(r);
+  const sd = new Date(sY, sM, 1).getDay(), cells = Math.ceil((sd + st.last) / 7) * 7, today = ymd(new Date());
+  let html = '';
+  for (let i = 0; i < cells; i++) {
+    const d = new Date(sY, sM, 1 - sd + i), k = ymd(d), inM = d.getMonth() === sM, rs = inM ? (map[k] || []) : [];
+    let body = '';
+    if (sFilter) { const t = rs.filter(r => r.cat === sFilter).reduce((a,r)=>a+r.minutes,0); if (t) body = `<span class="st-time" style="background:${esc(catById(sFilter).color)}">${esc(shortMin(t))}</span>`; }
+    else { const ids = [...new Set(rs.map(r => r.cat))].sort((a,b) => cats.findIndex(c=>c.id===a) - cats.findIndex(c=>c.id===b));
+      body = ids.map(id => `<span class="st-cat"><i style="background:${esc(catById(id).color)}"></i>${esc(catById(id).name)}</span>`).join(''); }
+    html += `<div class="sday${inM?'':' out'}${k===today?' today':''}${d.getDay()===0?' sun':d.getDay()===6?' sat':''}" data-d="${k}"><span class="n">${d.getDate()}</span>${body}</div>`;
+  }
+  $('#sGrid').innerHTML = html;
+  $$('#sGrid .sday:not(.out)').forEach(el => el.onclick = () => { if (dirty) return; selDate = el.dataset.d; viewY = sY; viewM = sM; show('home'); });
+}
 
 /* ---------- 책장 ---------- */
 function renderShelf(){
