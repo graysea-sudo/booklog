@@ -13,7 +13,7 @@
 <link rel="icon" href="../icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="../style.css?v=12031505">
-<style>.share-row,#shareImg,#copyText{display:none!important}</style>
+<style>.tabs button[data-v="team"],#v-team,.no-team{display:none!important}.tabs{grid-template-columns:repeat(4,1fr)!important}</style>
 </head>
 <body>
 <main>
@@ -121,8 +121,8 @@
     <ul class="cat-edit" id="catEdit"></ul>
     <button id="catAdd">항목 추가</button>
 
-    <h2>함께 보기 계정</h2>
-    <div id="acct"></div>
+    <div class="no-team"><h2>함께 보기 계정</h2>
+    <div id="acct"></div></div>
 
     <h2>책 정보 조회</h2>
     <p class="hint">국내 도서는 카카오 책 검색으로 한글 정보를 가져옵니다. 보통은 비워 두면 되고, 따로 쓰고 싶은 카카오 REST API 키가 있을 때만 넣으세요.</p>

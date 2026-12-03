@@ -1,4 +1,4 @@
-// 공유 버튼 없는 버전용. tools/make_private.py가 만듭니다.
+// '빼기' 버전(함께 기능 없음)용. tools/make_private.py가 만듭니다.
 const PREFIX = 'booklog-private-', VERSION = PREFIX + 'v19';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', '../style.css', '../app.js', '../zxing.min.js', '../cloud.js', '../firebase.js', '../firebase-config.js', '../app-config.js', '../icon-navy-180.png', '../icon-navy-192.png', '../icon-navy-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });

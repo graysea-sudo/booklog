@@ -17,7 +17,7 @@ GitHub Pages: https://graysea-sudo.github.io/booklog/
 - 새 기능은 `test/`에만 먼저 반영하고, 확인 후 요청이 있을 때만 루트(실제 앱)로 옮긴다.
 - 루트로 옮길 때 `test/app-config.js`의 테스트 전용 줄과 `test/index.html`·`manifest`·`style.css`의 테스트 표시는 빼고 옮긴다.
 
-## 공유 버튼 없는 버전 (private/)
+## '빼기' 버전: 함께 기능 없음 (private/)
 - 주소: https://graysea-sudo.github.io/booklog/private/
-- 원래 앱과 같은 코드(app.js, style.css 등)를 그대로 쓰고, '이미지 공유·저장', '글자로 복사' 버튼만 숨깁니다.
+- 원래 앱과 같은 코드(app.js, style.css 등)를 그대로 쓰고, '함께' 탭과 '함께 보기 계정' 설정만 숨깁니다.
 - 원래 앱을 반영할 때마다 `python3 tools/make_private.py`를 실행해 private/index.html을 다시 만들어 주세요.
