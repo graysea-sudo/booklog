@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-navy-180.png">
 <link rel="icon" href="icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=12021403">
+<link rel="stylesheet" href="style.css?v=12031505">
 </head>
 <body>
 <main>
@@ -46,6 +46,43 @@
   </section>
 
   <!-- 함께 -->
+  <!-- 분석 -->
+  <section id="v-stats" class="view">
+    <h1 class="page-title">분석</h1>
+    <div class="sub-tabs"><button class="on" data-st="month">월간</button><button data-st="avg">일 평균</button><button data-st="graph">그래프</button></div>
+    <div id="stMonth">
+    <div class="cal-head">
+      <button class="nav" id="sPrevY" aria-label="이전 해">«</button>
+      <button class="nav" id="sPrevM" aria-label="이전 달">‹</button>
+      <div class="cal-title" id="sTitle"></div>
+      <button class="nav" id="sNextM" aria-label="다음 달">›</button>
+      <button class="nav" id="sNextY" aria-label="다음 해">»</button>
+    </div>
+    <div class="sec-head"><span class="pill" id="sProgTitle"></span><span id="sRange"></span></div>
+    <div class="chart-card">
+      <div class="fig" id="sChart"><svg></svg></div>
+      <div class="legend2"><span><i style="background:var(--st-on)"></i>한 날</span><span><i style="background:var(--st-off)"></i>안 한 날</span></div>
+    </div>
+    <div class="sum-row" id="sSum"></div>
+    <div class="sec-head"><span class="pill" id="sTimeTitle"></span></div>
+    <div class="filter scroll" id="sFilter"></div>
+    <div class="cal-card">
+      <div class="cal-grid wk"><span class="sun">SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span class="sat">SAT</span></div>
+      <div class="cal-grid" id="sGrid"></div>
+    </div>
+    </div>
+    <div class="yr-bar" id="stYear" hidden><button class="nav" id="aPrev" aria-label="이전">‹</button><div class="yr-list scroll" id="aYears"></div><button class="nav" id="aNext" aria-label="다음">›</button></div>
+    <div id="stGraph" hidden>
+      <div class="g-filter scroll" id="gFilter"></div>
+      <div class="chart-card"><div class="fig" id="gChart"><svg></svg></div></div>
+      <p class="a-note">* 막대는 그 달 기록한 날의 하루 평균 시간이에요. 막대를 누르면 그 달 월간 분석으로 이동해요.</p>
+    </div>
+    <div id="stAvg" hidden>
+      <p class="a-note">* 학년도 기준(3월 ~ 다음 해 2월)이에요. 월별 <b>기록일수</b>를 누르면 그 달 월간 분석으로 이동해요.</p>
+      <div class="a-wrap scroll"><table class="a-tbl" id="aTbl"></table></div>
+    </div>
+  </section>
+
   <section id="v-team" class="view">
     <h1 class="page-title">함께</h1>
     <div id="teamOff" class="empty"></div>
@@ -102,6 +139,7 @@
 
 <nav class="tabs">
   <button data-v="home" class="on"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>오늘</button>
+  <button data-v="stats"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="15.5" y="13" width="3" height="5" rx="1"/></svg>분석</button>
   <button data-v="team"><svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><circle cx="16.5" cy="10" r="2.6"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 15.2c2.4-.4 4.8.9 5.5 3.8"/></svg>함께</button>
   <button data-v="books"><svg viewBox="0 0 24 24"><path d="M4 5.5c2.8-1 5.5-.8 8 1 2.5-1.8 5.2-2 8-1V19c-2.8-1-5.5-.8-8 1-2.5-1.8-5.2-2-8-1z"/><path d="M12 6.5V20"/></svg>책장</button>
   <button data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>설정</button>
@@ -142,9 +180,9 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="zxing.min.js"></script>
-<script src="app-config.js?v=12021403"></script>
-<script src="app.js?v=12021403"></script>
-<script src="firebase-config.js?v=12021403"></script>
-<script type="module" src="cloud.js?v=12021403"></script>
+<script src="app-config.js?v=12031505"></script>
+<script src="app.js?v=12031505"></script>
+<script src="firebase-config.js?v=12031505"></script>
+<script type="module" src="cloud.js?v=12031505"></script>
 </body>
 </html>
