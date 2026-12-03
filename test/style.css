@@ -198,10 +198,11 @@ main{padding-top:calc(var(--safe-t) + 36px)}
 .more-book svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
 /* ---- 분석 ---- */
-#v-stats{--ink:light-dark(#3a3a3d,#ececee);--sub:light-dark(#8b8b90,#a8a8ad);--line:light-dark(#e3e3e6,#3e3e42);--card:light-dark(#fff,#2a2a2d);
-  --pink:light-dark(#5f6166,#b8b8bd);--pink-soft:light-dark(#ececee,#3a3a3e);--butter:light-dark(#e2e2e5,#4a4a4e);--sun:light-dark(#8b8b90,#a8a8ad);--sat:light-dark(#8b8b90,#a8a8ad);
-  --st-on:light-dark(#4a8fc4,#7fb6e0);--st-off:light-dark(#d8d8dc,#4a4a4e);color:var(--ink)}
-html:has(#v-stats.active),body:has(#v-stats.active){background:light-dark(#f3f3f4,#1d1d1f)}
+#v-stats{--ink:light-dark(#34404d,#e6ecf2);--sub:light-dark(#7d8a98,#a3b0bd);--line:light-dark(#dfe6ee,#3a4450);--card:light-dark(#fff,#26303a);
+  --pink:light-dark(#6b93bd,#8fb3d6);--pink-soft:light-dark(#e8eff7,#33404d);--butter:light-dark(#d9e7f5,#3f5163);--sun:light-dark(#7d8a98,#a3b0bd);--sat:light-dark(#7d8a98,#a3b0bd);
+  --st-on:light-dark(#4a8fc4,#7fb6e0);--st-off:light-dark(#d6dee7,#46515d);color:var(--ink)}
+#v-stats .filter button.on{background:var(--pink);border-color:var(--pink);color:#fff}
+html:has(#v-stats.active),body:has(#v-stats.active){background:light-dark(#f3f6fa,#1c232b)}
 #v-stats .chart-card,#v-stats .cal-card{box-shadow:0 4px 16px light-dark(rgba(0,0,0,.06),rgba(0,0,0,.3))}
 #v-stats .st-cat i{background:var(--st-on)}
 #v-stats .st-time{background:var(--pink-soft);color:var(--ink)}
@@ -217,11 +218,11 @@ html:has(#v-stats.active),body:has(#v-stats.active){background:light-dark(#f3f3f
 .a-tbl thead th{text-align:center;background:var(--pink-soft);font-weight:600}
 .a-tbl th.hd{position:sticky;left:0;z-index:1;background:var(--pink-soft);text-align:center;font-weight:600;min-width:64px}
 .a-tbl td.z{color:var(--sub);text-align:center}
-.a-tbl .yr{font-weight:700;background:light-dark(#f7f7f8,#323236);border-right:0}
+.a-tbl .yr{font-weight:700;background:light-dark(#f5f8fc,#2c3743);border-right:0}
 .a-tbl thead th.yr{background:var(--pink-soft)}
 .a-tbl small{font-weight:400;font-size:11px;color:var(--sub)}
 .a-tbl .days td button{border:0;background:none;padding:0;min-height:0;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
-.a-tbl tr.tot td,.a-tbl tr.tot th{font-weight:700;background:light-dark(#f0f0f2,#333337)}
+.a-tbl tr.tot td,.a-tbl tr.tot th{font-weight:700;background:light-dark(#eef3f9,#2f3a46)}
 .a-tbl tbody tr:last-child>*{border-bottom:0}
 .sub-tabs{display:flex;gap:6px;margin-bottom:10px}
 .sub-tabs button{min-height:36px;border-radius:18px;padding:0 16px;font-size:14px}
