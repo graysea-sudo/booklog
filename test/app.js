@@ -46,7 +46,7 @@ function show(v){
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'home') renderHome();
   if (v === 'books') renderShelf();
-  if (v === 'stats') renderStats();
+  if (v === 'stats') sTab === 'avg' ? renderAvg() : renderStats();
   if (v === 'set') { renderCatEdit(); renderStat(); }
   if (window.Cloud) window.Cloud.onShow(v);
   window.scrollTo(0,0);
@@ -647,7 +647,7 @@ function drawChart(st){
     const cx = L + slot * i + slot / 2;
     const bar = (x, v, fill, bold) => `<rect x="${x}" y="${y(v)}" width="${bw}" height="${Math.max(0, Tp + ch - y(v))}" rx="3" fill="${fill}"/>`
       + `<text x="${x + bw/2}" y="${y(v) - 5}" text-anchor="middle" font-size="13" font-weight="${bold ? 700 : 500}" fill="${bold ? 'var(--ink)' : 'var(--sub)'}">${v}</text>`;
-    g += bar(cx - bw - 2, p.days, esc(p.c.color), true) + bar(cx + 2, Math.max(0, p.off), '#d9d1d3', false);
+    g += bar(cx - bw - 2, p.days, 'var(--st-on)', true) + bar(cx + 2, Math.max(0, p.off), 'var(--st-off)', false);
     const name = W < 380 && p.c.name.length > 4 ? p.c.name.slice(0, 4) + '…' : p.c.name;
     g += `<text x="${cx}" y="${H - B + 20}" text-anchor="middle" font-size="12" fill="var(--ink)">${esc(name)}</text>`;
     g += `<text x="${cx}" y="${H - B + 36}" text-anchor="middle" font-size="11" fill="var(--sub)">${p.min ? esc(shortMin(p.min)) : ''}</text>`;
@@ -676,13 +676,47 @@ function renderStats(){
   for (let i = 0; i < cells; i++) {
     const d = new Date(sY, sM, 1 - sd + i), k = ymd(d), inM = d.getMonth() === sM, rs = inM ? (map[k] || []) : [];
     let body = '';
-    if (sFilter) { const t = rs.filter(r => r.cat === sFilter).reduce((a,r)=>a+r.minutes,0); if (t) body = `<span class="st-time" style="background:${esc(catById(sFilter).color)}">${esc(shortMin(t))}</span>`; }
+    if (sFilter) { const t = rs.filter(r => r.cat === sFilter).reduce((a,r)=>a+r.minutes,0); if (t) body = `<span class="st-time">${esc(shortMin(t))}</span>`; }
     else { const ids = [...new Set(rs.map(r => r.cat))].sort((a,b) => cats.findIndex(c=>c.id===a) - cats.findIndex(c=>c.id===b));
-      body = ids.map(id => `<span class="st-cat"><i style="background:${esc(catById(id).color)}"></i>${esc(catById(id).name)}</span>`).join(''); }
+      body = ids.map(id => `<span class="st-cat"><i></i>${esc(catById(id).name)}</span>`).join(''); }
     html += `<div class="sday${inM?'':' out'}${k===today?' today':''}${d.getDay()===0?' sun':d.getDay()===6?' sat':''}" data-d="${k}"><span class="n">${d.getDate()}</span>${body}</div>`;
   }
   $('#sGrid').innerHTML = html;
   $$('#sGrid .sday:not(.out)').forEach(el => el.onclick = () => { if (dirty) return; selDate = el.dataset.d; viewY = sY; viewM = sM; show('home'); });
+}
+
+/* ---------- 분석: 하위 탭 / 일 평균 ---------- */
+let sTab = 'month';
+const schoolYear = d => d.getMonth() < 2 ? d.getFullYear() - 1 : d.getFullYear();
+let aY = schoolYear(now);
+function setSTab(t){ sTab = t; $$('.sub-tabs button').forEach(b => b.classList.toggle('on', b.dataset.st === t));
+  $('#stMonth').hidden = t !== 'month'; $('#stAvg').hidden = t !== 'avg'; t === 'avg' ? renderAvg() : renderStats(); }
+$$('.sub-tabs button').forEach(b => b.onclick = () => setSTab(b.dataset.st));
+const hm = m => { m = Math.round(m); if (!m) return '-'; const h = Math.floor(m / 60), r = m % 60; return h ? `${h}h${r ? ' ' + r + 'm' : ''}` : `${r}m`; };
+function avgYears(){
+  let first = Math.min(aY, schoolYear(new Date())), last = Math.max(aY, schoolYear(new Date()));
+  for (const r of db.records) if (r.minutes > 0) { const y = schoolYear(new Date(r.date + 'T00:00')); if (y < first) first = y; }
+  const ys = []; for (let y = first; y <= last; y++) ys.push(y); return ys;
+}
+$('#aPrev').onclick = () => { aY--; renderAvg(); }; $('#aNext').onclick = () => { aY++; renderAvg(); };
+function renderAvg(){
+  const ys = avgYears();
+  $('#aYears').innerHTML = ys.map(y => `<button class="${y === aY ? 'on' : ''}" data-y="${y}">${y}</button>`).join('');
+  $$('#aYears button').forEach(b => b.onclick = () => { aY = +b.dataset.y; renderAvg(); });
+  $('#aYears .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  const months = []; for (let i = 0; i < 12; i++) { const d = new Date(aY, 2 + i, 1); months.push([d.getFullYear(), d.getMonth()]); }
+  const col = months.map(([y, m]) => { const pre = `${y}-${pad(m+1)}-`; const rs = db.records.filter(r => r.minutes > 0 && r.date.startsWith(pre));
+    const per = {}; for (const r of rs) per[r.cat] = (per[r.cat] || 0) + r.minutes;
+    return { y, m, days: new Set(rs.map(r => r.date)).size, per, total: rs.reduce((s, r) => s + r.minutes, 0) }; });
+  const yd = col.reduce((s, c) => s + c.days, 0), yt = col.reduce((s, c) => s + c.total, 0);
+  let t = `<thead><tr><th rowspan="2" class="hd">구분</th><th colspan="10">${aY}년</th><th colspan="2">${aY + 1}년</th><th rowspan="2" class="yr">연간<br><small>(총기록일)</small></th></tr><tr>`
+    + col.map(c => `<th>${c.m + 1}월</th>`).join('') + `</tr></thead><tbody>`;
+  t += `<tr class="days"><th class="hd">기록일수</th>` + col.map(c => c.days ? `<td><button data-y="${c.y}" data-m="${c.m}">${c.days}일</button></td>` : `<td class="z">-</td>`).join('') + `<td class="yr">${yd ? `(${yd}일)` : '-'}</td></tr>`;
+  for (const c of cats) t += `<tr><th class="hd">${esc(c.name)}</th>` + col.map(x => `<td${x.per[c.id] ? '' : ' class="z"'}>${x.days ? hm((x.per[c.id] || 0) / x.days) : '-'}</td>`).join('')
+    + `<td class="yr">${yd ? hm(col.reduce((s, x) => s + (x.per[c.id] || 0), 0) / yd) : '-'}</td></tr>`;
+  t += `<tr class="tot"><th class="hd">총시간</th>` + col.map(x => `<td${x.days ? '' : ' class="z"'}>${x.days ? hm(x.total / x.days) : '-'}</td>`).join('') + `<td class="yr">${yd ? hm(yt / yd) : '-'}</td></tr></tbody>`;
+  $('#aTbl').innerHTML = t;
+  $$('#aTbl .days button').forEach(b => b.onclick = () => { sY = +b.dataset.y; sM = +b.dataset.m; setSTab('month'); window.scrollTo(0, 0); });
 }
 
 /* ---------- 책장 ---------- */

@@ -12,10 +12,10 @@
 <link rel="apple-touch-icon" href="icon-navy-180.png">
 <link rel="icon" href="icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=12030519">
+<link rel="stylesheet" href="style.css?v=12031440">
 </head>
 <body>
-<div class="test-banner">테스트 버전 12030519 · 실제 앱과 기록이 따로 저장돼요</div>
+<div class="test-banner">테스트 버전 12031440 · 실제 앱과 기록이 따로 저장돼요</div>
 <main>
   <!-- 오늘: 달력 + 입력 -->
   <section id="v-home" class="view active">
@@ -50,7 +50,8 @@
   <!-- 분석 -->
   <section id="v-stats" class="view">
     <h1 class="page-title">분석</h1>
-    <div class="sub-tabs"><button class="on" data-st="month">월간</button></div>
+    <div class="sub-tabs"><button class="on" data-st="month">월간</button><button data-st="avg">일 평균</button></div>
+    <div id="stMonth">
     <div class="cal-head">
       <button class="nav" id="sPrevY" aria-label="이전 해">«</button>
       <button class="nav" id="sPrevM" aria-label="이전 달">‹</button>
@@ -61,7 +62,7 @@
     <div class="sec-head"><span class="pill" id="sProgTitle"></span><span id="sRange"></span></div>
     <div class="chart-card">
       <div class="fig" id="sChart"><svg></svg></div>
-      <div class="legend2"><span><i style="background:var(--pink)"></i>한 날</span><span><i style="background:#d9d1d3"></i>안 한 날</span></div>
+      <div class="legend2"><span><i style="background:var(--st-on)"></i>한 날</span><span><i style="background:var(--st-off)"></i>안 한 날</span></div>
     </div>
     <div class="sum-row" id="sSum"></div>
     <div class="sec-head"><span class="pill" id="sTimeTitle"></span></div>
@@ -69,6 +70,12 @@
     <div class="cal-card">
       <div class="cal-grid wk"><span class="sun">SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span class="sat">SAT</span></div>
       <div class="cal-grid" id="sGrid"></div>
+    </div>
+    </div>
+    <div id="stAvg" hidden>
+      <div class="yr-bar"><button class="nav" id="aPrev" aria-label="이전">‹</button><div class="yr-list scroll" id="aYears"></div><button class="nav" id="aNext" aria-label="다음">›</button></div>
+      <p class="a-note">* 학년도 기준(3월 ~ 다음 해 2월)이에요. 월별 <b>기록일수</b>를 누르면 그 달 월간 분석으로 이동해요.</p>
+      <div class="a-wrap scroll"><table class="a-tbl" id="aTbl"></table></div>
     </div>
   </section>
 
@@ -169,9 +176,9 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="zxing.min.js"></script>
-<script src="app-config.js?v=12030519"></script>
-<script src="app.js?v=12030519"></script>
-<script src="firebase-config.js?v=12030519"></script>
-<script type="module" src="cloud.js?v=12030519"></script>
+<script src="app-config.js?v=12031440"></script>
+<script src="app.js?v=12031440"></script>
+<script src="firebase-config.js?v=12031440"></script>
+<script type="module" src="cloud.js?v=12031440"></script>
 </body>
 </html>
