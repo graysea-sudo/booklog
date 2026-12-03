@@ -12,10 +12,10 @@
 <link rel="apple-touch-icon" href="icon-navy-180.png">
 <link rel="icon" href="icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=12031450">
+<link rel="stylesheet" href="style.css?v=12031505">
 </head>
 <body>
-<div class="test-banner">테스트 버전 12031450 · 실제 앱과 기록이 따로 저장돼요</div>
+<div class="test-banner">테스트 버전 12031505 · 실제 앱과 기록이 따로 저장돼요</div>
 <main>
   <!-- 오늘: 달력 + 입력 -->
   <section id="v-home" class="view active">
@@ -50,7 +50,7 @@
   <!-- 분석 -->
   <section id="v-stats" class="view">
     <h1 class="page-title">분석</h1>
-    <div class="sub-tabs"><button class="on" data-st="month">월간</button><button data-st="avg">일 평균</button></div>
+    <div class="sub-tabs"><button class="on" data-st="month">월간</button><button data-st="avg">일 평균</button><button data-st="graph">그래프</button></div>
     <div id="stMonth">
     <div class="cal-head">
       <button class="nav" id="sPrevY" aria-label="이전 해">«</button>
@@ -72,8 +72,13 @@
       <div class="cal-grid" id="sGrid"></div>
     </div>
     </div>
+    <div class="yr-bar" id="stYear" hidden><button class="nav" id="aPrev" aria-label="이전">‹</button><div class="yr-list scroll" id="aYears"></div><button class="nav" id="aNext" aria-label="다음">›</button></div>
+    <div id="stGraph" hidden>
+      <div class="g-filter scroll" id="gFilter"></div>
+      <div class="chart-card"><div class="fig" id="gChart"><svg></svg></div></div>
+      <p class="a-note">* 막대는 그 달 기록한 날의 하루 평균 시간이에요. 막대를 누르면 그 달 월간 분석으로 이동해요.</p>
+    </div>
     <div id="stAvg" hidden>
-      <div class="yr-bar"><button class="nav" id="aPrev" aria-label="이전">‹</button><div class="yr-list scroll" id="aYears"></div><button class="nav" id="aNext" aria-label="다음">›</button></div>
       <p class="a-note">* 학년도 기준(3월 ~ 다음 해 2월)이에요. 월별 <b>기록일수</b>를 누르면 그 달 월간 분석으로 이동해요.</p>
       <div class="a-wrap scroll"><table class="a-tbl" id="aTbl"></table></div>
     </div>
@@ -176,9 +181,9 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="zxing.min.js"></script>
-<script src="app-config.js?v=12031450"></script>
-<script src="app.js?v=12031450"></script>
-<script src="firebase-config.js?v=12031450"></script>
-<script type="module" src="cloud.js?v=12031450"></script>
+<script src="app-config.js?v=12031505"></script>
+<script src="app.js?v=12031505"></script>
+<script src="firebase-config.js?v=12031505"></script>
+<script type="module" src="cloud.js?v=12031505"></script>
 </body>
 </html>

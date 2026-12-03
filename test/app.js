@@ -46,7 +46,7 @@ function show(v){
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'home') renderHome();
   if (v === 'books') renderShelf();
-  if (v === 'stats') sTab === 'avg' ? renderAvg() : renderStats();
+  if (v === 'stats') renderSub();
   if (v === 'set') { renderCatEdit(); renderStat(); }
   if (window.Cloud) window.Cloud.onShow(v);
   window.scrollTo(0,0);
@@ -690,7 +690,8 @@ let sTab = 'month';
 const schoolYear = d => d.getMonth() < 2 ? d.getFullYear() - 1 : d.getFullYear();
 let aY = schoolYear(now);
 function setSTab(t){ sTab = t; $$('.sub-tabs button').forEach(b => b.classList.toggle('on', b.dataset.st === t));
-  $('#stMonth').hidden = t !== 'month'; $('#stAvg').hidden = t !== 'avg'; t === 'avg' ? renderAvg() : renderStats(); }
+  $('#stMonth').hidden = t !== 'month'; $('#stAvg').hidden = t !== 'avg'; $('#stGraph').hidden = t !== 'graph'; $('#stYear').hidden = t === 'month'; renderSub(); }
+function renderSub(){ sTab === 'avg' ? renderAvg() : sTab === 'graph' ? renderGraph() : renderStats(); }
 $$('.sub-tabs button').forEach(b => b.onclick = () => setSTab(b.dataset.st));
 const hm = m => { m = Math.round(m); if (!m) return '-'; const h = Math.floor(m / 60), r = m % 60; return h ? `${h}h${r ? ' ' + r + 'm' : ''}` : `${r}m`; };
 function avgYears(){
@@ -698,16 +699,22 @@ function avgYears(){
   for (const r of db.records) if (r.minutes > 0) { const y = schoolYear(new Date(r.date + 'T00:00')); if (y < first) first = y; }
   const ys = []; for (let y = first; y <= last; y++) ys.push(y); return ys;
 }
-$('#aPrev').onclick = () => { aY--; renderAvg(); }; $('#aNext').onclick = () => { aY++; renderAvg(); };
-function renderAvg(){
+$('#aPrev').onclick = () => { aY--; renderSub(); }; $('#aNext').onclick = () => { aY++; renderSub(); };
+function renderYears(){
   const ys = avgYears();
   $('#aYears').innerHTML = ys.map(y => `<button class="${y === aY ? 'on' : ''}" data-y="${y}">${y}</button>`).join('');
-  $$('#aYears button').forEach(b => b.onclick = () => { aY = +b.dataset.y; renderAvg(); });
-  $('#aYears .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  $$('#aYears button').forEach(b => b.onclick = () => { aY = +b.dataset.y; renderSub(); });
+  const on = $('#aYears .on'); if (on) { const L = $('#aYears'); L.scrollLeft = on.offsetLeft - L.clientWidth / 2 + on.offsetWidth / 2; }
+}
+function avgCols(){
   const months = []; for (let i = 0; i < 12; i++) { const d = new Date(aY, 2 + i, 1); months.push([d.getFullYear(), d.getMonth()]); }
-  const col = months.map(([y, m]) => { const pre = `${y}-${pad(m+1)}-`; const rs = db.records.filter(r => r.minutes > 0 && r.date.startsWith(pre));
+  return months.map(([y, m]) => { const pre = `${y}-${pad(m+1)}-`; const rs = db.records.filter(r => r.minutes > 0 && r.date.startsWith(pre));
     const per = {}; for (const r of rs) per[r.cat] = (per[r.cat] || 0) + r.minutes;
     return { y, m, days: new Set(rs.map(r => r.date)).size, per, total: rs.reduce((s, r) => s + r.minutes, 0) }; });
+}
+function renderAvg(){
+  renderYears();
+  const col = avgCols();
   const yd = col.reduce((s, c) => s + c.days, 0), yt = col.reduce((s, c) => s + c.total, 0);
   let t = `<thead><tr><th rowspan="2" class="hd">구분</th><th colspan="10">${aY}년</th><th colspan="2">${aY + 1}년</th><th rowspan="2" class="yr">연간<br><small>(총기록일)</small></th></tr><tr>`
     + col.map(c => `<th>${c.m + 1}월</th>`).join('') + `</tr></thead><tbody>`;
@@ -718,6 +725,48 @@ function renderAvg(){
   $('#aTbl').innerHTML = t;
   $$('#aTbl .days button').forEach(b => b.onclick = () => { sY = +b.dataset.y; sM = +b.dataset.m; setSTab('month'); window.scrollTo(0, 0); });
 }
+
+/* ---------- 분석: 그래프 ---------- */
+const G_COLORS = ['#4a8fc4', '#f0a35e', '#7fbf9a', '#a58fd0', '#e98b8b', '#5fbcc4', '#d4b84f', '#93a3b4'];
+const gColor = c => G_COLORS[Math.max(0, cats.indexOf(c)) % G_COLORS.length];
+const gOff = new Set();
+function renderGraph(){
+  renderYears();
+  for (const id of [...gOff]) if (!cats.some(c => c.id === id)) gOff.delete(id);
+  const allOn = !gOff.size;
+  $('#gFilter').innerHTML = `<button class="g-all${allOn ? ' on' : ''}" data-g="">전체</button>` + cats.map(c =>
+    `<label class="g-chk${gOff.has(c.id) ? '' : ' on'}" style="--c:${gColor(c)}"><input type="checkbox" data-g="${esc(c.id)}"${gOff.has(c.id) ? '' : ' checked'}><i></i>${esc(c.name)}</label>`).join('');
+  $('#gFilter .g-all').onclick = () => { gOff.clear(); renderGraph(); };
+  $$('#gFilter input').forEach(x => x.onchange = () => { x.checked ? gOff.delete(x.dataset.g) : gOff.add(x.dataset.g); renderGraph(); });
+  drawGraph();
+}
+function drawGraph(){
+  const box = $('#gChart'), svg = box.querySelector('svg'), W = box.clientWidth, H = box.clientHeight;
+  if (!W) return;
+  let col = avgCols(); const t = new Date(), cur = schoolYear(t);
+  if (aY === cur) { const n = (t.getMonth() + 10) % 12 + 1; col = col.slice(0, n); } // 이번 학년도는 이번 달까지만
+  const on = cats.filter(c => !gOff.has(c.id));
+  const bars = col.map(x => ({ x, parts: on.map(c => ({ c, v: x.days ? (x.per[c.id] || 0) / x.days : 0 })).filter(p => p.v > 0) }));
+  bars.forEach(b => b.sum = b.parts.reduce((s, p) => s + p.v, 0));
+  const maxH = Math.max(1, Math.ceil(Math.max(0, ...bars.map(b => b.sum)) / 60));
+  const step = maxH > 6 ? 2 : 1, top = Math.ceil(maxH / step) * step;
+  const L = 30, R = 8, Tp = 30, B = 30, cw = W - L - R, ch = H - Tp - B, y = v => Tp + ch - v / (top * 60) * ch;
+  let g = `<text x="4" y="14" font-size="11" fill="var(--sub)">(시간)</text>`;
+  for (let v = 0; v <= top; v += step) g += `<line x1="${L}" x2="${W-R}" y1="${y(v*60)}" y2="${y(v*60)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v*60)+4}" text-anchor="end" font-size="11" fill="var(--sub)">${v}</text>`;
+  const slot = cw / Math.max(bars.length, 6), bw = Math.min(30, slot * 0.6);
+  const lab = v => { v = Math.round(v); return slot < 44 ? `${Math.floor(v/60)}:${pad(v%60)}` : hm(v); };
+  bars.forEach((b, i) => {
+    const cx = L + slot * i + slot / 2; let acc = 0;
+    g += `<g class="gbar" data-y="${b.x.y}" data-m="${b.x.m}"><rect x="${cx - slot/2}" y="${Tp}" width="${slot}" height="${ch}" fill="transparent"/>`;
+    b.parts.forEach((p, k) => { const y0 = y(acc), y1 = y(acc + p.v); acc += p.v;
+      g += `<rect x="${cx - bw/2}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}" fill="${p.c && gColor(p.c)}"${k === b.parts.length - 1 ? ' rx="2"' : ''}/>`; });
+    if (b.sum) g += `<text x="${cx}" y="${y(b.sum) - 5}" text-anchor="middle" font-size="10" fill="var(--ink)">${esc(lab(b.sum))}</text>`;
+    g += `</g><text x="${cx}" y="${H - B + 18}" text-anchor="middle" font-size="${slot < 36 ? 11 : 12}" fill="var(--ink)">${b.x.m + 1}월</text>`;
+  });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+  svg.querySelectorAll('.gbar').forEach(el => el.onclick = () => { sY = +el.dataset.y; sM = +el.dataset.m; setSTab('month'); window.scrollTo(0, 0); });
+}
+new ResizeObserver(() => { if (sTab === 'graph' && $('#v-stats').classList.contains('active')) drawGraph(); }).observe($('#gChart'));
 
 /* ---------- 책장 ---------- */
 function renderShelf(){
