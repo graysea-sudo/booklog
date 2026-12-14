@@ -148,6 +148,12 @@ label input{color:var(--ink)}
 .cat-edit input,.cat-edit select{margin:0}
 .cat-edit .sw{width:30px;height:30px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);padding:0;min-height:0}
 .cat-edit .del{width:40px;padding:0;color:var(--danger)}
+.cat-edit .sw-a{background:var(--card);display:grid;place-items:center;font-size:14px;font-weight:700;color:var(--ink)}
+.cat-edit .pal{grid-column:1 / -1;background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:4px 12px 12px;margin:2px 0 6px}
+.pal-row{display:flex;align-items:center;gap:10px}
+.pal-row>span{flex:none;width:44px;font-size:13px;color:var(--sub)}
+.pal-row .swatches{margin-top:8px}
+.swatches .sw.tc{background:var(--card);display:grid;place-items:center;font-size:15px;font-weight:700;color:var(--ink)}
 .acct-box{padding:12px;background:var(--card);border:1px solid var(--line);border-radius:16px}
 .acct-box .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .acct-box .btns button{flex:1}
@@ -257,3 +263,8 @@ html:has(#v-stats.active),body:has(#v-stats.active){background:light-dark(#f3f6f
 .st-cat{display:flex;align-items:center;gap:2px;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-cat i{width:5px;height:5px;border-radius:50%;flex:none}
 .st-time{font-size:11px;font-weight:700;color:#4a3b3e;border-radius:6px;padding:1px 4px;width:max-content}
+.pal .swatches{gap:5px}.pal .swatches .sw{width:27px;height:27px;font-size:13px}
+.cat > .pal{background:var(--soft);border-top:1px solid var(--line);padding:2px 14px 12px}
+.cat-head button.on{background:var(--pink-soft)}
+.pal .swatches{gap:4px}.pal .swatches .sw{width:26px;height:26px}.pal-row>span{width:40px}
+.pal-row>span{width:auto;white-space:nowrap}

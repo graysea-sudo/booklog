@@ -14,6 +14,14 @@ const fmtMin = m => { m = +m || 0; const h = Math.floor(m/60), r = m%60; return 
 const SP = window.STORAGE_PREFIX || '';
 const KEY = SP + 'booklog.v1', CKEY = SP + 'booklog.cats', KKEY = SP + 'booklog.kakao';
 let db = { books:{}, records:[] };
+// 카테고리 글자 색 ('' = 기본 글자색)
+const TEXT_PALETTE = ['', '#d6455d', '#e07b39', '#b8860b', '#2f9e6e', '#2f7fc1', '#7b5cc4', '#c2489a', '#8a6a4f'];
+const tcStyle = c => c.textColor ? ` style="color:${esc(c.textColor)}"` : '';
+const palHtml = c => `<div class="pal">
+      <div class="pal-row"><span>글자 색</span><div class="swatches">${TEXT_PALETTE.map(p => `<button class="sw tc${p===(c.textColor||'')?' on':''}" data-act="text" data-v="${p}" aria-label="${p ? '글자 색' : '기본 글자 색'}"><span${p ? ` style="color:${p}"` : ''}>가</span></button>`).join('')}</div></div>
+    </div>`;
+const ICON_PAL = '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.7-1.6h2.2a3.8 3.8 0 0 0 3.8-3.8C20.5 6.9 16.7 3.5 12 3.5z"/><circle cx="7.6" cy="11.6" r="1.2"/><circle cx="10" cy="7.6" r="1.2"/><circle cx="14.6" cy="7.6" r="1.2"/></svg>';
+let rowPal = '';
 const PALETTE = ['#f4a6b8','#f7b89c','#f5d98b','#a8d8c4','#a9c8ec','#c7b3e6','#e9a9d6','#c9b8a6'];
 const DEFAULT_CATS = [
   { id:'kbook', name:'한글책', kind:'book', color:'#f4a6b8' },
@@ -357,8 +365,9 @@ function renderRows(){
   $('#rows').innerHTML = cats.map(c => {
     const r = rows[c.id];
     return `<div class="cat${r.skip?' skipped off':''}" data-c="${esc(c.id)}">
-      <div class="cat-head"><i style="background:${esc(c.color)}"></i><b>${esc(c.name)} <span class="st">${esc(statusOf(c))}</span></b>
-        ${c.kind==='book' ? `<button data-act="scan" aria-label="바코드 스캔">${ICON_CAM}</button><button data-act="find" aria-label="책 검색">${ICON_FIND}</button>` : ''}</div>
+      <div class="cat-head"><i style="background:${esc(c.color)}"></i><b><span>${esc(c.name)}</span> <span class="st">${esc(statusOf(c))}</span></b>
+        ${c.kind==='book' ? `<button data-act="scan" aria-label="바코드 스캔">${ICON_CAM}</button><button data-act="find" aria-label="책 검색">${ICON_FIND}</button>` : ''}<button data-act="pal" class="${rowPal===c.id?'on':''}" aria-label="색 고르기">${ICON_PAL}</button></div>
+      ${rowPal === c.id ? palHtml(c) : ''}
       <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
@@ -366,7 +375,7 @@ function renderRows(){
         return `<div class="mini-book" data-bi="${bi}">${coverHtml(b)}<div style="flex:1"><div class="bt">${esc(b.title)}</div><div class="bm">${esc(b.authors||'')}</div>
         <div class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</div></div>
         <button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`; }).join('')}
-      <textarea data-f="memo" rows="2" placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
+      <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
   renderChips();
 }
@@ -397,6 +406,11 @@ $('#rows').addEventListener('click', e => {
     el.querySelector('[data-f=h]').value = r.h; el.querySelector('[data-f=m]').value = r.m; refreshRow(id); return;
   }
   const act = btn.dataset.act;
+  if (act === 'pal') { rowPal = rowPal === id ? '' : id; renderRows(); return; }
+  if (act === 'dot' || act === 'text') {
+    if (act === 'dot') c.color = btn.dataset.v; else if (btn.dataset.v) c.textColor = btn.dataset.v; else delete c.textColor;
+    const d = dirty; saveCats(); dirty = d; renderRows(); renderCal(); return;
+  }
   if (act === 'skip') { r.skip = !r.skip; if (r.skip) { r.h = ''; r.m = ''; el.querySelector('[data-f=h]').value = ''; el.querySelector('[data-f=m]').value = ''; } dirty = true; refreshRow(id); }
   if (act === 'scan' || act === 'find') openSheet(c.name, book => {
     db.books[book.isbn] = book; r.skip = false; dirty = true;
@@ -440,16 +454,16 @@ $('#pSave').onclick = () => {
 function renderHome(){ renderCal(); if (!dirty) loadRows(); renderRows(); }
 
 /* ---------- 이 날 기록 공유 (이미지 / 글자) ---------- */
-// 화면에 보이는 그대로: 모든 항목을 순서대로, 기록 없으면 "미입력", 안함이면 "안 함"
+// 항목 순서대로. 아무것도 입력 안 한 항목(미입력)은 빼고, "안 함"이어도 적은 내용은 함께 보여 줌
 function dayData(date){
   const d = new Date(date + 'T00:00');
   const title = `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
   const items = cats.map(c => {
     const rs = recsOf(date, c.id), m = rs.reduce((a,r) => a + r.minutes, 0), r0 = rs[0] || {};
     const books = m ? rs.flatMap(recBooks).map(x => ({ book: db.books[x.isbn] || { title:'(알 수 없는 책)' }, pages: pagesTxt(x) })) : [];
-    return { name: c.name, color: c.color, minutes: m, status: m ? fmtMin(m) : (r0.skip ? '안 함' : '미입력'),
-      books, memo: m ? rs.map(r => r.memo).filter(Boolean).join('\n') : '' };
-  });
+    return { name: c.name, color: c.color, textColor: c.textColor || '', minutes: m, status: m ? fmtMin(m) : (r0.skip ? '안 함' : '미입력'),
+      books, memo: rs.map(r => r.memo).filter(Boolean).join('\n') };
+  }).filter(x => x.status !== '미입력' || x.memo);
   // 저장 안 된 다른 항목의 기록(지운 항목 등)도 합계에는 포함
   const total = db.records.filter(r => r.date === date && r.minutes > 0).reduce((a,r) => a + r.minutes, 0);
   return { title, items, total: fmtMin(total), totalMin: total };
@@ -547,7 +561,7 @@ async function dayImage(date, noCovers){
             ctx.fillStyle = C.sub; ctx.font = `30px ${FONT}`; for (const l of bl.al) { ctx.fillText(l, tx, ty); ty += 42; }
             by += bl.h + 24;
           }
-          if (ml.length) { ctx.textBaseline = 'top'; ctx.fillStyle = C.ink; ctx.font = `30px ${FONT}`; for (const l of ml) { ctx.fillText(l, bodyX, by); by += 42; } }
+          if (ml.length) { ctx.textBaseline = 'top'; ctx.fillStyle = x.textColor || C.ink; ctx.font = `30px ${FONT}`; for (const l of ml) { ctx.fillText(l, bodyX, by); by += 42; } }
         }
         y += h;
       }
@@ -795,13 +809,15 @@ function renderShelf(){
 $('#bookSearch').oninput = renderShelf;
 
 /* ---------- 설정 › 기록 항목 ---------- */
+let colorOpen = -1;
 function renderCatEdit(){
   $('#catEdit').innerHTML = cats.map((c,i) => `<li data-i="${i}">
     <span class="handle" aria-label="끌어서 순서 바꾸기"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span>
-    <button class="sw" data-act="color" style="background:${esc(c.color)}" aria-label="색 바꾸기"></button>
+    <button class="sw sw-a" data-act="color" aria-label="내용 글자 색 고르기"><span${tcStyle(c)}>가</span></button>
     <input data-f="name" value="${esc(c.name)}" maxlength="12">
     <select data-f="kind"><option value="book"${c.kind==='book'?' selected':''}>책</option><option value="time"${c.kind!=='book'?' selected':''}>시간만</option></select>
-    <button class="del" data-act="del" aria-label="삭제">✕</button></li>`).join('');
+    <button class="del" data-act="del" aria-label="삭제">✕</button>
+    ${i === colorOpen ? palHtml(c) : ''}</li>`).join('');
 }
 $('#catEdit').addEventListener('change', e => {
   const li = e.target.closest('li'), c = cats[+li.dataset.i], f = e.target.dataset.f;
@@ -832,7 +848,7 @@ $('#catEdit').addEventListener('pointermove', e => {
 function endDrag(e){
   if (!drag || e.pointerId !== drag.id) return;
   const { from, to } = drag; drag = null;
-  if (from !== to) { const [c] = cats.splice(from, 1); cats.splice(to, 0, c); saveCats(); dirty = false; }
+  if (from !== to) { const [c] = cats.splice(from, 1); cats.splice(to, 0, c); colorOpen = -1; saveCats(); dirty = false; }
   renderCatEdit();
 }
 $('#catEdit').addEventListener('pointerup', endDrag);
@@ -841,11 +857,13 @@ let catDelArm = -1;
 $('#catEdit').addEventListener('click', e => {
   const btn = e.target.closest('button'); if (!btn) return;
   const i = +btn.closest('li').dataset.i, c = cats[i];
-  if (btn.dataset.act === 'color') { c.color = PALETTE[(PALETTE.indexOf(c.color)+1) % PALETTE.length]; btn.style.background = c.color; saveCats(); }
+  if (btn.dataset.act === 'color') { colorOpen = colorOpen === i ? -1 : i; renderCatEdit(); }
+  if (btn.dataset.act === 'dot') { c.color = btn.dataset.v; saveCats(); renderCatEdit(); dirty = false; }
+  if (btn.dataset.act === 'text') { c.textColor = btn.dataset.v; if (!c.textColor) delete c.textColor; saveCats(); renderCatEdit(); dirty = false; }
   if (btn.dataset.act === 'del') {
     if (cats.length === 1) return toast('항목은 하나 이상 있어야 해요');
     if (catDelArm !== i) { catDelArm = i; toast('한 번 더 누르면 항목을 지웁니다 (기록은 남아요)'); setTimeout(() => catDelArm = -1, 3000); return; }
-    cats.splice(i, 1); catDelArm = -1; saveCats(); renderCatEdit(); dirty = false;
+    cats.splice(i, 1); catDelArm = -1; colorOpen = -1; saveCats(); renderCatEdit(); dirty = false;
   }
 });
 $('#catAdd').onclick = () => {
