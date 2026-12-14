@@ -17,6 +17,12 @@ let db = { books:{}, records:[] };
 // 카테고리 글자 색 ('' = 기본 글자색)
 const TEXT_PALETTE = ['', '#d6455d', '#e07b39', '#b8860b', '#2f9e6e', '#2f7fc1', '#7b5cc4', '#c2489a', '#8a6a4f'];
 const tcStyle = c => c.textColor ? ` style="color:${esc(c.textColor)}"` : '';
+const palHtml = c => `<div class="pal">
+      <div class="pal-row"><span>점 색</span><div class="swatches">${PALETTE.map(p => `<button class="sw${p===c.color?' on':''}" data-act="dot" data-v="${p}" style="background:${p}" aria-label="점 색"></button>`).join('')}</div></div>
+      <div class="pal-row"><span>글자 색</span><div class="swatches">${TEXT_PALETTE.map(p => `<button class="sw tc${p===(c.textColor||'')?' on':''}" data-act="text" data-v="${p}" aria-label="${p ? '글자 색' : '기본 글자 색'}"><span${p ? ` style="color:${p}"` : ''}>가</span></button>`).join('')}</div></div>
+    </div>`;
+const ICON_PAL = '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.7-1.6h2.2a3.8 3.8 0 0 0 3.8-3.8C20.5 6.9 16.7 3.5 12 3.5z"/><circle cx="7.6" cy="11.6" r="1.2"/><circle cx="10" cy="7.6" r="1.2"/><circle cx="14.6" cy="7.6" r="1.2"/></svg>';
+let rowPal = '';
 const PALETTE = ['#f4a6b8','#f7b89c','#f5d98b','#a8d8c4','#a9c8ec','#c7b3e6','#e9a9d6','#c9b8a6'];
 const DEFAULT_CATS = [
   { id:'kbook', name:'한글책', kind:'book', color:'#f4a6b8' },
@@ -361,7 +367,8 @@ function renderRows(){
     const r = rows[c.id];
     return `<div class="cat${r.skip?' skipped off':''}" data-c="${esc(c.id)}">
       <div class="cat-head"><i style="background:${esc(c.color)}"></i><b><span${tcStyle(c)}>${esc(c.name)}</span> <span class="st">${esc(statusOf(c))}</span></b>
-        ${c.kind==='book' ? `<button data-act="scan" aria-label="바코드 스캔">${ICON_CAM}</button><button data-act="find" aria-label="책 검색">${ICON_FIND}</button>` : ''}</div>
+        ${c.kind==='book' ? `<button data-act="scan" aria-label="바코드 스캔">${ICON_CAM}</button><button data-act="find" aria-label="책 검색">${ICON_FIND}</button>` : ''}<button data-act="pal" class="${rowPal===c.id?'on':''}" aria-label="색 고르기">${ICON_PAL}</button></div>
+      ${rowPal === c.id ? palHtml(c) : ''}
       <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
@@ -400,6 +407,11 @@ $('#rows').addEventListener('click', e => {
     el.querySelector('[data-f=h]').value = r.h; el.querySelector('[data-f=m]').value = r.m; refreshRow(id); return;
   }
   const act = btn.dataset.act;
+  if (act === 'pal') { rowPal = rowPal === id ? '' : id; renderRows(); return; }
+  if (act === 'dot' || act === 'text') {
+    if (act === 'dot') c.color = btn.dataset.v; else if (btn.dataset.v) c.textColor = btn.dataset.v; else delete c.textColor;
+    const d = dirty; saveCats(); dirty = d; renderRows(); renderCal(); return;
+  }
   if (act === 'skip') { r.skip = !r.skip; if (r.skip) { r.h = ''; r.m = ''; el.querySelector('[data-f=h]').value = ''; el.querySelector('[data-f=m]').value = ''; } dirty = true; refreshRow(id); }
   if (act === 'scan' || act === 'find') openSheet(c.name, book => {
     db.books[book.isbn] = book; r.skip = false; dirty = true;
@@ -806,10 +818,7 @@ function renderCatEdit(){
     <input data-f="name" value="${esc(c.name)}" maxlength="12">
     <select data-f="kind"><option value="book"${c.kind==='book'?' selected':''}>책</option><option value="time"${c.kind!=='book'?' selected':''}>시간만</option></select>
     <button class="del" data-act="del" aria-label="삭제">✕</button>
-    ${i === colorOpen ? `<div class="pal">
-      <div class="pal-row"><span>점 색</span><div class="swatches">${PALETTE.map(p => `<button class="sw${p===c.color?' on':''}" data-act="dot" data-v="${p}" style="background:${p}" aria-label="점 색"></button>`).join('')}</div></div>
-      <div class="pal-row"><span>글자 색</span><div class="swatches">${TEXT_PALETTE.map(p => `<button class="sw tc${p===(c.textColor||'')?' on':''}" data-act="text" data-v="${p}" aria-label="${p ? '글자 색' : '기본 글자 색'}"><span${p ? ` style="color:${p}"` : ''}>가</span></button>`).join('')}</div></div>
-    </div>` : ''}</li>`).join('');
+    ${i === colorOpen ? palHtml(c) : ''}</li>`).join('');
 }
 $('#catEdit').addEventListener('change', e => {
   const li = e.target.closest('li'), c = cats[+li.dataset.i], f = e.target.dataset.f;

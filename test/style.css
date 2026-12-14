@@ -266,3 +266,6 @@ html:has(#v-stats.active),body:has(#v-stats.active){background:light-dark(#f3f6f
 .st-cat i{width:5px;height:5px;border-radius:50%;flex:none}
 .st-time{font-size:11px;font-weight:700;color:#4a3b3e;border-radius:6px;padding:1px 4px;width:max-content}
 .pal .swatches{gap:5px}.pal .swatches .sw{width:27px;height:27px;font-size:13px}
+.cat > .pal{background:var(--soft);border-top:1px solid var(--line);padding:2px 14px 12px}
+.cat-head button.on{background:var(--pink-soft)}
+.pal .swatches{gap:4px}.pal .swatches .sw{width:26px;height:26px}.pal-row>span{width:40px}
