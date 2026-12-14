@@ -18,7 +18,6 @@ let db = { books:{}, records:[] };
 const TEXT_PALETTE = ['', '#d6455d', '#e07b39', '#b8860b', '#2f9e6e', '#2f7fc1', '#7b5cc4', '#c2489a', '#8a6a4f'];
 const tcStyle = c => c.textColor ? ` style="color:${esc(c.textColor)}"` : '';
 const palHtml = c => `<div class="pal">
-      <div class="pal-row"><span>점 색</span><div class="swatches">${PALETTE.map(p => `<button class="sw${p===c.color?' on':''}" data-act="dot" data-v="${p}" style="background:${p}" aria-label="점 색"></button>`).join('')}</div></div>
       <div class="pal-row"><span>글자 색</span><div class="swatches">${TEXT_PALETTE.map(p => `<button class="sw tc${p===(c.textColor||'')?' on':''}" data-act="text" data-v="${p}" aria-label="${p ? '글자 색' : '기본 글자 색'}"><span${p ? ` style="color:${p}"` : ''}>가</span></button>`).join('')}</div></div>
     </div>`;
 const ICON_PAL = '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.7-1.6h2.2a3.8 3.8 0 0 0 3.8-3.8C20.5 6.9 16.7 3.5 12 3.5z"/><circle cx="7.6" cy="11.6" r="1.2"/><circle cx="10" cy="7.6" r="1.2"/><circle cx="14.6" cy="7.6" r="1.2"/></svg>';
@@ -358,7 +357,7 @@ function statusOf(c){
 }
 function renderChips(){
   $('#chips').innerHTML = cats.map(c => { const r = rows[c.id], m = rowMin(r);
-    return `<li class="${m||r.skip?'done':''}"><i style="background:${esc(c.color)}"></i><b${tcStyle(c)}>${esc(c.name)}</b><span>${esc(statusOf(c))}</span></li>`; }).join('');
+    return `<li class="${m||r.skip?'done':''}"><i style="background:${esc(c.color)}"></i><b>${esc(c.name)}</b><span>${esc(statusOf(c))}</span></li>`; }).join('');
 }
 function renderRows(){
   const d = new Date(selDate+'T00:00');
@@ -366,7 +365,7 @@ function renderRows(){
   $('#rows').innerHTML = cats.map(c => {
     const r = rows[c.id];
     return `<div class="cat${r.skip?' skipped off':''}" data-c="${esc(c.id)}">
-      <div class="cat-head"><i style="background:${esc(c.color)}"></i><b><span${tcStyle(c)}>${esc(c.name)}</span> <span class="st">${esc(statusOf(c))}</span></b>
+      <div class="cat-head"><i style="background:${esc(c.color)}"></i><b><span>${esc(c.name)}</span> <span class="st">${esc(statusOf(c))}</span></b>
         ${c.kind==='book' ? `<button data-act="scan" aria-label="바코드 스캔">${ICON_CAM}</button><button data-act="find" aria-label="책 검색">${ICON_FIND}</button>` : ''}<button data-act="pal" class="${rowPal===c.id?'on':''}" aria-label="색 고르기">${ICON_PAL}</button></div>
       ${rowPal === c.id ? palHtml(c) : ''}
       <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
@@ -376,7 +375,7 @@ function renderRows(){
         return `<div class="mini-book" data-bi="${bi}">${coverHtml(b)}<div style="flex:1"><div class="bt">${esc(b.title)}</div><div class="bm">${esc(b.authors||'')}</div>
         <div class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</div></div>
         <button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`; }).join('')}
-      <textarea data-f="memo" rows="2" placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
+      <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
   renderChips();
 }
@@ -534,7 +533,7 @@ async function dayImage(date, noCovers){
       if (draw) {
         ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         ctx.fillStyle = x.color; ctx.beginPath(); ctx.arc(P + 38, y + 44, 11, 0, 7); ctx.fill();
-        ctx.fillStyle = x.textColor || C.ink; ctx.font = `600 38px ${FONT}`; ctx.fillText(x.name, P + 62, y + 46);
+        ctx.fillStyle = C.ink; ctx.font = `600 38px ${FONT}`; ctx.fillText(x.name, P + 62, y + 46);
         ctx.fillStyle = done ? C.ink : C.off; ctx.font = `${done ? 'bold' : '500'} 38px ${FONT}`; ctx.fillText(x.status, P + innerW/2 + 30, y + 46);
       }
       y += 88;
@@ -562,7 +561,7 @@ async function dayImage(date, noCovers){
             ctx.fillStyle = C.sub; ctx.font = `30px ${FONT}`; for (const l of bl.al) { ctx.fillText(l, tx, ty); ty += 42; }
             by += bl.h + 24;
           }
-          if (ml.length) { ctx.textBaseline = 'top'; ctx.fillStyle = C.ink; ctx.font = `30px ${FONT}`; for (const l of ml) { ctx.fillText(l, bodyX, by); by += 42; } }
+          if (ml.length) { ctx.textBaseline = 'top'; ctx.fillStyle = x.textColor || C.ink; ctx.font = `30px ${FONT}`; for (const l of ml) { ctx.fillText(l, bodyX, by); by += 42; } }
         }
         y += h;
       }
@@ -814,7 +813,7 @@ let colorOpen = -1;
 function renderCatEdit(){
   $('#catEdit').innerHTML = cats.map((c,i) => `<li data-i="${i}">
     <span class="handle" aria-label="끌어서 순서 바꾸기"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span>
-    <button class="sw sw-a" data-act="color" style="background:${esc(c.color)}" aria-label="색 고르기"><span${tcStyle(c)}>가</span></button>
+    <button class="sw sw-a" data-act="color" aria-label="내용 글자 색 고르기"><span${tcStyle(c)}>가</span></button>
     <input data-f="name" value="${esc(c.name)}" maxlength="12">
     <select data-f="kind"><option value="book"${c.kind==='book'?' selected':''}>책</option><option value="time"${c.kind!=='book'?' selected':''}>시간만</option></select>
     <button class="del" data-act="del" aria-label="삭제">✕</button>
