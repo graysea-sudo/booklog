@@ -440,7 +440,7 @@ $('#pSave').onclick = () => {
 function renderHome(){ renderCal(); if (!dirty) loadRows(); renderRows(); }
 
 /* ---------- 이 날 기록 공유 (이미지 / 글자) ---------- */
-// 화면에 보이는 그대로: 모든 항목을 순서대로, 기록 없으면 "미입력", 안함이면 "안 함"
+// 항목 순서대로. 아무것도 입력 안 한 항목(미입력)은 빼고, "안 함"이어도 적은 내용은 함께 보여 줌
 function dayData(date){
   const d = new Date(date + 'T00:00');
   const title = `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
@@ -448,8 +448,8 @@ function dayData(date){
     const rs = recsOf(date, c.id), m = rs.reduce((a,r) => a + r.minutes, 0), r0 = rs[0] || {};
     const books = m ? rs.flatMap(recBooks).map(x => ({ book: db.books[x.isbn] || { title:'(알 수 없는 책)' }, pages: pagesTxt(x) })) : [];
     return { name: c.name, color: c.color, minutes: m, status: m ? fmtMin(m) : (r0.skip ? '안 함' : '미입력'),
-      books, memo: m ? rs.map(r => r.memo).filter(Boolean).join('\n') : '' };
-  });
+      books, memo: rs.map(r => r.memo).filter(Boolean).join('\n') };
+  }).filter(x => x.status !== '미입력' || x.memo);
   // 저장 안 된 다른 항목의 기록(지운 항목 등)도 합계에는 포함
   const total = db.records.filter(r => r.date === date && r.minutes > 0).reduce((a,r) => a + r.minutes, 0);
   return { title, items, total: fmtMin(total), totalMin: total };
