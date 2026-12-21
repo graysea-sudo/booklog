@@ -495,14 +495,20 @@ async function copyText(){
 }
 
 // 표지 그림 불러오기 (다른 사이트 그림은 허용될 때만 그릴 수 있음)
-function loadImg(src){
+// 카카오 등 표지 그림 서버는 다른 사이트에서 그림으로 굽는 걸(CORS) 허용하지 않아
+// 바로 불러오기가 막히면 그림 중계 서비스(wsrv.nl, CORS 허용)를 거쳐 다시 불러옴
+function loadImgOnce(url, ms){
   return new Promise(res => {
-    if (!src) return res(null);
     const img = new Image(); img.crossOrigin = 'anonymous'; img.referrerPolicy = 'no-referrer';
-    const t = setTimeout(() => res(null), 5000);
+    const t = setTimeout(() => res(null), ms);
     img.onload = () => { clearTimeout(t); res(img); }; img.onerror = () => { clearTimeout(t); res(null); };
-    img.src = src.replace(/^http:/, 'https:');
+    img.src = url;
   });
+}
+async function loadImg(src){
+  if (!src) return null;
+  const url = src.replace(/^http:/, 'https:');
+  return await loadImgOnce(url, 4000) || await loadImgOnce('https://wsrv.nl/?w=240&url=' + encodeURIComponent(url), 8000);
 }
 function wrapLines(ctx, text, maxW){
   const out = [];
