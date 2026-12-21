@@ -376,7 +376,8 @@ function renderRows(){
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
           return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
           ${x.done ? '' : `<span class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</span>`}
-          <button class="done${x.done ? ' on' : ''}" data-act="done" aria-pressed="${!!x.done}">완독</button></div>`; }).join('')}
+          <button class="done${x.done ? ' on' : ''}" data-act="done" aria-pressed="${!!x.done}">완독</button>
+          <select class="score${+x.score ? ' on' : ''}" data-bf="score" aria-label="점수"><option value="">점수</option>${[5,4,3,2,1].map(n => `<option value="${n}"${+x.score === n ? ' selected' : ''}>${n}점</option>`).join('')}</select></div>`; }).join('')}
       </div>` : ''}
       <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
@@ -394,6 +395,7 @@ $('#rows').addEventListener('input', e => {
   const bf = e.target.dataset.bf; if (!bf) return;
   const el = e.target.closest('.cat'), mb = e.target.closest('[data-bi]');
   rows[el.dataset.c].books[+mb.dataset.bi][bf] = e.target.value; dirty = true;
+  if (bf === 'score') e.target.classList.toggle('on', !!e.target.value);
 });
 $('#rows').addEventListener('input', e => {
   const f = e.target.dataset.f, el = e.target.closest('.cat'); if (!f || !el) return;
@@ -439,7 +441,7 @@ $('#pSave').onclick = () => {
     const rec = { id: base.id, created: base.created, date: selDate, cat: c.id, catName: c.name, type: c.kind === 'book' ? 'book' : 'study',
       minutes: m, skip: !m && r.skip, memo: (r.memo||'').trim() };
     if (c.kind === 'book' && r.books.length) {
-      rec.books = r.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}));
+      rec.books = r.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}));
       rec.isbn = rec.books[0].isbn; rec.p1 = rec.books[0].p1; rec.p2 = rec.books[0].p2; // 예전 버전과 호환
     }
     if (c.kind !== 'book') rec.subject = c.name;
@@ -464,7 +466,7 @@ function dayData(date){
   const title = `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
   const items = cats.map(c => {
     const rs = recsOf(date, c.id), m = rs.reduce((a,r) => a + r.minutes, 0), r0 = rs[0] || {};
-    const books = m ? rs.flatMap(recBooks).map(x => ({ book: db.books[x.isbn] || { title:'(알 수 없는 책)' }, pages: pagesTxt(x) })) : [];
+    const books = m ? rs.flatMap(recBooks).map(x => ({ book: db.books[x.isbn] || { title:'(알 수 없는 책)' }, pages: pagesTxt(x), score: +x.score || 0 })) : [];
     return { name: c.name, color: c.color, textColor: c.textColor || '', minutes: m, status: m ? fmtMin(m) : (r0.skip ? '안 함' : '미입력'),
       books, memo: rs.map(r => r.memo).filter(Boolean).join('\n') };
   }).filter(x => x.status !== '미입력' || x.memo);
@@ -477,7 +479,7 @@ function dayText(date){
   const lines = [`[${t.title}]`];
   for (const x of t.items) {
     lines.push(`■ ${x.name} | ${x.status}`);
-    for (const k of x.books) lines.push(`   《${k.book.title}》${k.book.authors ? ' (' + k.book.authors + ')' : ''}${k.pages ? ' ' + k.pages : ''}`);
+    for (const k of x.books) lines.push(`   《${k.book.title}》${k.book.authors ? ' (' + k.book.authors + ')' : ''}${k.pages ? ' ' + k.pages : ''}${k.score ? ' [' + k.score + '점]' : ''}`);
     if (x.memo) lines.push(`   ${x.memo.replace(/\n/g, ' ')}`);
   }
   lines.push(`합계 ${t.total}`);
@@ -547,8 +549,12 @@ async function dayImage(date, noCovers){
         const coverRows = x.books.length ? Math.ceil(x.books.length / perRow) : 0;
         const coversH = coverRows ? coverRows * chh + (coverRows - 1) * gap + 22 : 0;
         ctx.font = `34px ${FONT}`;
-        const lines = x.books.map(k => { const tail = k.pages ? ` (${k.pages})` : '', ls = wrapLines(ctx, k.book.title, bodyW), last = ls.pop();
-          if (ctx.measureText(last + tail).width <= bodyW) ls.push(last + tail); else ls.push(last, tail.trim()); return ls; });
+        const BW = 86; // 점수 배지 자리
+        const lines = x.books.map(k => { const tail = k.pages ? ` (${k.pages})` : '', ls = wrapLines(ctx, k.book.title, bodyW), last = ls.pop(), room = bodyW - (k.score ? BW + 12 : 0);
+          if (ctx.measureText(last + tail).width <= room) ls.push(last + tail);
+          else if (ctx.measureText(last + tail).width <= bodyW) ls.push(last + tail, '');
+          else ls.push(last, tail.trim());
+          return ls; });
         const linesH = lines.reduce((s, l) => s + l.length * 46 + 8, 0);
         ctx.font = `30px ${FONT}`; const ml = x.memo ? wrapLines(ctx, x.memo, bodyW) : [];
         const memoH = ml.length ? ml.length * 42 + (x.books.length ? 14 : 0) : 0;
@@ -564,11 +570,16 @@ async function dayImage(date, noCovers){
           by += coversH; ctx.textBaseline = 'top';
           x.books.forEach((k, n) => {
             ctx.font = `34px ${FONT}`;
-            lines[n].forEach(l => {
+            lines[n].forEach((l, li) => {
               // 쪽수/완독 부분은 회색으로
               const tail = k.pages ? ` (${k.pages})` : '', cut = l.endsWith(tail) && tail ? l.length - tail.length : -1;
               if (cut >= 0) { ctx.fillStyle = C.ink; ctx.fillText(l.slice(0, cut), bodyX, by); ctx.fillStyle = C.sub; ctx.fillText(tail, bodyX + ctx.measureText(l.slice(0, cut)).width, by); }
               else { ctx.fillStyle = tail && l === tail.trim() ? C.sub : C.ink; ctx.fillText(l, bodyX, by); }
+              if (k.score && li === lines[n].length - 1) { // 마지막 줄 끝에 점수 배지
+                ctx.font = `34px ${FONT}`; const bx = bodyX + (l ? ctx.measureText(l).width + 12 : 0);
+                ctx.fillStyle = '#8f9aa6'; ctx.beginPath(); ctx.roundRect(bx, by + 1, BW, 40, 6); ctx.fill();
+                ctx.fillStyle = C.white; ctx.font = `bold 28px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(`${k.score}점`, bx + BW/2, by + 7); ctx.textAlign = 'left';
+              }
               by += 46;
             });
             by += 8;
