@@ -330,7 +330,7 @@ function renderCal(){
 /* ---------- 선택한 날짜 입력 패널 ---------- */
 // 한 기록에 책 여러 권: rec.books = [{isbn,p1,p2}] (예전 기록은 rec.isbn 한 권)
 const recBooks = r => Array.isArray(r.books) && r.books.length ? r.books : (r.isbn ? [{ isbn:r.isbn, p1:r.p1||'', p2:r.p2||'' }] : []);
-const pagesTxt = x => x.p1 && x.p2 ? `${x.p1}~${x.p2}쪽` : x.p2 ? `${x.p2}쪽까지` : x.p1 ? `${x.p1}쪽부터` : '';
+const pagesTxt = x => x.done ? '완독' : x.p1 && x.p2 ? `${x.p1}~${x.p2}쪽` : x.p2 ? `${x.p2}쪽까지` : x.p1 ? `${x.p1}쪽부터` : '';
 // 이 책을 지난번 어디까지 읽었는지
 function lastPage(isbn, before){
   let best = null;
@@ -371,10 +371,13 @@ function renderRows(){
       <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
-      ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
-        return `<div class="mini-book" data-bi="${bi}">${coverHtml(b)}<div style="flex:1"><div class="bt">${esc(b.title)}</div><div class="bm">${esc(b.authors||'')}</div>
-        <div class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</div></div>
-        <button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`; }).join('')}
+      ${r.books.length ? `<div class="bk-list">
+        <div class="bk-covers scroll">${r.books.map((x, bi) => `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>
+        ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
+          return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
+          ${x.done ? '' : `<span class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</span>`}
+          <button class="done${x.done ? ' on' : ''}" data-act="done" aria-pressed="${!!x.done}">완독</button></div>`; }).join('')}
+      </div>` : ''}
       <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
   renderChips();
@@ -389,7 +392,7 @@ function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자�
 }
 $('#rows').addEventListener('input', e => {
   const bf = e.target.dataset.bf; if (!bf) return;
-  const el = e.target.closest('.cat'), mb = e.target.closest('.mini-book');
+  const el = e.target.closest('.cat'), mb = e.target.closest('[data-bi]');
   rows[el.dataset.c].books[+mb.dataset.bi][bf] = e.target.value; dirty = true;
 });
 $('#rows').addEventListener('input', e => {
@@ -418,7 +421,8 @@ $('#rows').addEventListener('click', e => {
     else r.books.push({ isbn: book.isbn, p1: lastPage(book.isbn, selDate), p2: '' });
     renderRows();
   }, act === 'scan');
-  if (act === 'unbook') { r.books.splice(+btn.closest('.mini-book').dataset.bi, 1); dirty = true; renderRows(); }
+  if (act === 'unbook') { r.books.splice(+btn.closest('[data-bi]').dataset.bi, 1); dirty = true; renderRows(); }
+  if (act === 'done') { const x = r.books[+btn.closest('[data-bi]').dataset.bi]; x.done = !x.done; if (!x.done) delete x.done; dirty = true; renderRows(); }
 });
 $('#pCancel').onclick = () => { loadRows(); renderRows(); toast('입력 전 상태로 되돌렸어요'); };
 $('#pSave').onclick = () => {
@@ -435,7 +439,7 @@ $('#pSave').onclick = () => {
     const rec = { id: base.id, created: base.created, date: selDate, cat: c.id, catName: c.name, type: c.kind === 'book' ? 'book' : 'study',
       minutes: m, skip: !m && r.skip, memo: (r.memo||'').trim() };
     if (c.kind === 'book' && r.books.length) {
-      rec.books = r.books.map(x => ({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }));
+      rec.books = r.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}));
       rec.isbn = rec.books[0].isbn; rec.p1 = rec.books[0].p1; rec.p2 = rec.books[0].p2; // 예전 버전과 호환
     }
     if (c.kind !== 'book') rec.subject = c.name;

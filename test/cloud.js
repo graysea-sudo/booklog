@@ -36,7 +36,7 @@ function toRemote(rec){
     out.book = { title:b.title||'', authors:b.authors||'', publisher:b.publisher||'', cover:b.cover||'', pubDate:b.pubDate||'' };
   }
   if (Array.isArray(rec.books)) out.books = rec.books.map(x => { const b = db.books[x.isbn] || {};
-    return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', title:b.title||'', authors:b.authors||'', cover:b.cover||'' }; });
+    return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', done:!!x.done, title:b.title||'', authors:b.authors||'', cover:b.cover||'' }; });
   out.uid = state.user.uid;
   out.name = state.profile && state.profile.name || '';
   out.updated = fb.serverTimestamp();
