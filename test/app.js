@@ -541,31 +541,39 @@ async function dayImage(date, noCovers){
         ctx.fillStyle = done ? C.ink : C.off; ctx.font = `${done ? 'bold' : '500'} 38px ${FONT}`; ctx.fillText(x.status, P + innerW/2 + 30, y + 46);
       }
       y += 88;
-      // 책들 / 메모
+      // 책들 / 메모: 표지는 가로로 나란히, 책은 한 줄씩 (제목 (쪽수))
       if (x.books.length || x.memo) {
-        const top = y, cw = 150, chh = 214, tx = bodyX + cw + 30, tw = bodyW - cw - 30;
-        const blocks = x.books.map(k => {
-          ctx.font = `bold 36px ${FONT}`; const tl = wrapLines(ctx, k.book.title, tw);
-          ctx.font = `30px ${FONT}`; const al = wrapLines(ctx, [k.book.authors, k.pages].filter(Boolean).join(' · '), tw);
-          return { k, tl, al, h: Math.max(chh, tl.length*48 + al.length*42) };
-        });
+        const top = y, cw = 108, chh = 154, gap = 16, perRow = Math.max(1, Math.floor((bodyW + gap) / (cw + gap)));
+        const coverRows = x.books.length ? Math.ceil(x.books.length / perRow) : 0;
+        const coversH = coverRows ? coverRows * chh + (coverRows - 1) * gap + 22 : 0;
+        ctx.font = `34px ${FONT}`;
+        const lines = x.books.map(k => { const tail = k.pages ? ` (${k.pages})` : '', ls = wrapLines(ctx, k.book.title, bodyW), last = ls.pop();
+          if (ctx.measureText(last + tail).width <= bodyW) ls.push(last + tail); else ls.push(last, tail.trim()); return ls; });
+        const linesH = lines.reduce((s, l) => s + l.length * 46 + 8, 0);
         ctx.font = `30px ${FONT}`; const ml = x.memo ? wrapLines(ctx, x.memo, bodyW) : [];
-        let content = blocks.reduce((a, bl) => a + bl.h + 24, 0);
-        if (ml.length) content += ml.length*42; else content -= 24;
-        const h = 28 + content + 28;
+        const memoH = ml.length ? ml.length * 42 + (x.books.length ? 14 : 0) : 0;
+        const h = 28 + coversH + linesH + memoH + 22;
         card(P, top, innerW, h, C.white);
         if (draw) {
           let by = top + 28;
-          for (const bl of blocks) {
-            const img = bl.k.img;
-            if (img) { const r = Math.min(cw / img.width, chh / img.height), dw = img.width*r, dh = img.height*r; ctx.drawImage(img, bodyX + (cw-dw)/2, by, dw, dh); }
-            else { ctx.fillStyle = C.soft; ctx.fillRect(bodyX, by, cw, chh); ctx.fillStyle = C.sub; ctx.font = `28px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('책', bodyX + cw/2, by + chh/2); ctx.textAlign = 'left'; }
-            let ty = by; ctx.textBaseline = 'top';
-            ctx.fillStyle = C.ink; ctx.font = `bold 36px ${FONT}`; for (const l of bl.tl) { ctx.fillText(l, tx, ty); ty += 48; }
-            ctx.fillStyle = C.sub; ctx.font = `30px ${FONT}`; for (const l of bl.al) { ctx.fillText(l, tx, ty); ty += 42; }
-            by += bl.h + 24;
-          }
-          if (ml.length) { ctx.textBaseline = 'top'; ctx.fillStyle = x.textColor || C.ink; ctx.font = `30px ${FONT}`; for (const l of ml) { ctx.fillText(l, bodyX, by); by += 42; } }
+          x.books.forEach((k, n) => {
+            const cx = bodyX + (n % perRow) * (cw + gap), cy = by + Math.floor(n / perRow) * (chh + gap), img = k.img;
+            if (img) { const r = Math.min(cw / img.width, chh / img.height), dw = img.width*r, dh = img.height*r; ctx.drawImage(img, cx + (cw-dw)/2, cy + (chh-dh), dw, dh); }
+            else { ctx.fillStyle = C.soft; ctx.fillRect(cx, cy, cw, chh); ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('책', cx + cw/2, cy + chh/2); ctx.textAlign = 'left'; }
+          });
+          by += coversH; ctx.textBaseline = 'top';
+          x.books.forEach((k, n) => {
+            ctx.font = `34px ${FONT}`;
+            lines[n].forEach(l => {
+              // 쪽수/완독 부분은 회색으로
+              const tail = k.pages ? ` (${k.pages})` : '', cut = l.endsWith(tail) && tail ? l.length - tail.length : -1;
+              if (cut >= 0) { ctx.fillStyle = C.ink; ctx.fillText(l.slice(0, cut), bodyX, by); ctx.fillStyle = C.sub; ctx.fillText(tail, bodyX + ctx.measureText(l.slice(0, cut)).width, by); }
+              else { ctx.fillStyle = tail && l === tail.trim() ? C.sub : C.ink; ctx.fillText(l, bodyX, by); }
+              by += 46;
+            });
+            by += 8;
+          });
+          if (ml.length) { if (x.books.length) by += 14; ctx.fillStyle = x.textColor || C.ink; ctx.font = `30px ${FONT}`; for (const l of ml) { ctx.fillText(l, bodyX, by); by += 42; } }
         }
         y += h;
       }
