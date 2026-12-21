@@ -268,3 +268,21 @@ html:has(#v-stats.active),body:has(#v-stats.active){background:light-dark(#f3f6f
 .cat-head button.on{background:var(--pink-soft)}
 .pal .swatches{gap:4px}.pal .swatches .sw{width:26px;height:26px}.pal-row>span{width:40px}
 .pal-row>span{width:auto;white-space:nowrap}
+/* 책 목록: 표지는 가로로, 책은 한 줄씩 */
+.bk-list{margin:2px 12px 6px}
+.bk-covers{display:flex;gap:8px;padding:6px 2px 8px}
+.bk-cv{position:relative;flex:none}
+.bk-cv img,.bk-cv .cover{width:48px;height:68px}
+.bk-cv .x{position:absolute;top:-6px;right:-6px;width:20px;height:20px;min-height:0;padding:0;border-radius:50%;border:0;background:var(--ink);color:var(--card);font-size:11px;line-height:20px;opacity:.75}
+.bk-line{display:flex;align-items:center;gap:6px;min-height:38px;border-top:1px dashed var(--line)}
+.bk-line .bt{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-line .pages{display:flex;align-items:center;gap:3px;font-size:13px;color:var(--sub);flex:none}
+.bk-line .pages input{width:48px;padding:3px 4px;margin:0;font-size:14px;text-align:center;min-height:30px}
+.bk-line .done{flex:none;min-height:30px;padding:0 10px;border-radius:15px;font-size:13px;background:var(--card);color:var(--sub)}
+.bk-line .done.on{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:700}
+.cat.off .bk-list{opacity:.4}
+.bk-line{gap:5px}
+.bk-line .pages input{width:42px}
+.bk-line .done{padding:0 8px}
+.bk-line .score{flex:none;width:auto;min-height:30px;margin:0;padding:0 6px;border-radius:8px;font-size:13px;color:var(--sub);background:var(--card);-webkit-appearance:none;appearance:none;text-align:center}
+.bk-line .score.on{background:#8f9aa6;border-color:#8f9aa6;color:#fff;font-weight:700}
