@@ -12,13 +12,14 @@
 <link rel="apple-touch-icon" href="../icon-navy-180.png">
 <link rel="icon" href="../icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="../style.css?v=12211105">
+<link rel="stylesheet" href="../style.css?v=12281620">
 <style>.tabs button[data-v="team"],#v-team,.no-team{display:none!important}.tabs{grid-template-columns:repeat(4,1fr)!important}</style>
 </head>
 <body>
 <main>
   <!-- 오늘: 달력 + 입력 -->
   <section id="v-home" class="view active">
+    <div class="kid-bar scroll" hidden></div>
     <div class="cal-card">
       <div class="cal-head">
         <button class="nav" id="prevY" aria-label="이전 해">«</button>
@@ -50,6 +51,7 @@
   <!-- 분석 -->
   <section id="v-stats" class="view">
     <h1 class="page-title">분석</h1>
+    <div class="kid-bar scroll" hidden></div>
     <div class="sub-tabs"><button class="on" data-st="month">월간</button><button data-st="avg">일 평균</button><button data-st="graph">그래프</button></div>
     <div id="stMonth">
     <div class="cal-head">
@@ -116,6 +118,15 @@
   <!-- 설정 -->
   <section id="v-set" class="view">
     <h1 class="page-title">설정</h1>
+    <h2>화면 색</h2>
+    <p class="hint">지금 보는 아이의 오늘·책장 화면 색이에요. 아이마다 따로 정할 수 있어요. 분석은 회청색, 설정은 회색으로 따로 정해져 있어요.</p>
+    <div class="theme-pick" id="themePick"></div>
+
+    <h2>아이</h2>
+    <p class="hint">아이마다 기록이 따로 저장돼요. 학년은 올해(3월~다음 해 2월) 학년을 고르면 해마다 자동으로 올라가요. 처음 있던 기록은 맨 위 아이의 기록이에요.</p>
+    <ul class="kid-edit" id="kidEdit"></ul>
+    <button id="kidAdd">아이 추가</button>
+
     <h2>기록 항목</h2>
     <p class="hint">달력 아래 입력칸에 나오는 항목입니다. 왼쪽 손잡이(≡)를 위아래로 끌면 순서가 바뀌고, 동그란 "가" 버튼을 누르면 내용 글자 색을 고를 수 있어요. "책" 종류는 바코드 스캔과 제목 검색으로 책을 고를 수 있어요.</p>
     <ul class="cat-edit" id="catEdit"></ul>
@@ -181,9 +192,9 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="../zxing.min.js"></script>
-<script src="../app-config.js?v=12211105"></script>
-<script src="../app.js?v=12211105"></script>
-<script src="../firebase-config.js?v=12211105"></script>
-<script type="module" src="../cloud.js?v=12211105"></script>
+<script src="../app-config.js?v=12281620"></script>
+<script src="../app.js?v=12281620"></script>
+<script src="../firebase-config.js?v=12281620"></script>
+<script type="module" src="../cloud.js?v=12281620"></script>
 </body>
 </html>

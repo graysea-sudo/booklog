@@ -9,10 +9,55 @@ const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`
 const fmtMin = m => { m = +m || 0; const h = Math.floor(m/60), r = m%60; return h ? (r ? `${h}시간 ${r}분` : `${h}시간`) : `${r}분`; };
 
 
+/* ---------- 화면 색(테마) ---------- */
+// 밝은 화면 색만 바꾸고, 어두운 화면(다크 모드) 색은 그대로 둠
+const THEMES = {
+  sage:  { name:'크림·세이지', bg:'#f6f4ee', soft:'#fbfaf6', ink:'#3f4640', sub:'#878e88', line:'#e5e2d8', accent:'#7fa38a', accentSoft:'#e2ece4', sun:'#c9776b', sat:'#6f93b8', butter:'#f1e9cc', shadow:'rgba(90,110,95,.10)' },
+  sky:   { name:'하늘·블루',   bg:'#f2f5f9', soft:'#f8fafc', ink:'#34404d', sub:'#7d8a98', line:'#dfe6ee', accent:'#6b93bd', accentSoft:'#e2ebf5', sun:'#d2747f', sat:'#5f86c4', butter:'#e6eef8', shadow:'rgba(70,100,140,.10)' },
+  beige: { name:'베이지·코랄', bg:'#f8f3ec', soft:'#fcf9f5', ink:'#4a4038', sub:'#978c81', line:'#ebe2d6', accent:'#d19676', accentSoft:'#f5e5d9', sun:'#c96f62', sat:'#7b97bd', butter:'#f4eacb', shadow:'rgba(150,110,80,.10)' },
+  pink:  { name:'분홍',        bg:'#fdf3f1', soft:'#fff8f6', ink:'#4a3b3e', sub:'#9a8a8d', line:'#f3dfdc', accent:'#ef8fa6', accentSoft:'#fde3e9', sun:'#e7798a', sat:'#86a6d8', butter:'#fdf0b5', shadow:'rgba(239,143,166,.14)' },
+};
+const DARK = { bg:'#221a1c', soft:'#382c30', ink:'#f3e6e8', sub:'#b9a6aa', line:'#4a3a3e', accent:'#f2a2b5', accentSoft:'#5a3a44', sun:'#f29aa8', sat:'#9cb7e3', butter:'#6b5d2c' };
+const THKEY = (window.STORAGE_PREFIX || '') + 'booklog.theme';
+// 화면 색은 아이마다: 아이에 정한 색이 없으면 순서대로 크림·세이지, 베이지·코랄, 하늘·블루, 분홍
+const KID_THEMES = ['sage', 'beige', 'sky', 'pink'];
+let themeId = 'sage';
+try { const k = JSON.parse(localStorage.getItem((window.STORAGE_PREFIX || '') + 'booklog.kids') || 'null');
+  if (k && Array.isArray(k.list) && k.list.length) { const i = Math.max(0, k.list.findIndex(x => x.id === k.cur)), kid = k.list[i];
+    themeId = kid.theme || KID_THEMES[i % KID_THEMES.length]; } } catch {}
+if (!THEMES[themeId]) themeId = 'sage';
+const theme = () => THEMES[themeId];
+function applyTheme(){
+  const t = theme(), st = document.documentElement.style, ld = (l, d) => `light-dark(${l},${d})`;
+  st.setProperty('--bg', ld(t.bg, DARK.bg)); st.setProperty('--soft', ld(t.soft, DARK.soft));
+  st.setProperty('--ink', ld(t.ink, DARK.ink)); st.setProperty('--sub', ld(t.sub, DARK.sub));
+  st.setProperty('--line', ld(t.line, DARK.line)); st.setProperty('--pink', ld(t.accent, DARK.accent));
+  st.setProperty('--pink-soft', ld(t.accentSoft, DARK.accentSoft)); st.setProperty('--sun', ld(t.sun, DARK.sun));
+  st.setProperty('--sat', ld(t.sat, DARK.sat)); st.setProperty('--butter', ld(t.butter, DARK.butter));
+  st.setProperty('--shadow', ld(t.shadow, 'rgba(0,0,0,.3)'));
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t.bg;
+}
+applyTheme();
+
 /* ---------- 저장소 ---------- */
 // 테스트 버전은 STORAGE_PREFIX로 실제 앱과 저장 공간을 분리
 const SP = window.STORAGE_PREFIX || '';
-const KEY = SP + 'booklog.v1', CKEY = SP + 'booklog.cats', KKEY = SP + 'booklog.kakao';
+// 아이별 기록: 처음 아이(k0)는 예전 키 그대로 써서 기존 기록이 그대로 남음, 다른 아이는 키 끝에 .아이id
+const KIDKEY = SP + 'booklog.kids';
+const GRADES = ['6세','7세','초1','초2','초3','초4','초5','초6','중1','중2','중3','고1','고2','고3'];
+let kids = { list: [{ id:'k0', name:'' }], cur: 'k0' };
+try { const k = JSON.parse(localStorage.getItem(KIDKEY) || 'null'); if (k && Array.isArray(k.list) && k.list.length) kids = k; } catch {}
+if (!kids.list.some(k => k.id === kids.cur)) kids.cur = kids.list[0].id;
+const kidSuffix = id => id === 'k0' ? '' : '.' + id;
+const dataKey = id => SP + 'booklog.v1' + kidSuffix(id), catKey = id => SP + 'booklog.cats' + kidSuffix(id);
+const KEY = dataKey(kids.cur), CKEY = catKey(kids.cur), KKEY = SP + 'booklog.kakao';
+const saveKids = () => { try { localStorage.setItem(KIDKEY, JSON.stringify(kids)); } catch {} };
+const curKid = () => kids.list.find(k => k.id === kids.cur) || kids.list[0];
+// 학년도(3월~다음 해 2월) y 의 학년. 학년은 '기준 학년도(gy)에 몇 학년(gi)'으로 저장해 해마다 자동으로 올라감
+const gradeOf = (kid, y) => { if (!kid || kid.gy == null) return ''; const i = kid.gi + (y - kid.gy); return GRADES[i] || ''; };
+const schoolYearOf = d => d.getMonth() < 2 ? d.getFullYear() - 1 : d.getFullYear();
+const kidLabel = (kid, y) => [kid.name || '이름 없음', gradeOf(kid, y ?? schoolYearOf(new Date()))].filter(Boolean).join(' ');
+const showKids = () => kids.list.length > 1 || !!kids.list[0].name;
 let db = { books:{}, records:[] };
 // 카테고리 글자 색 ('' = 기본 글자색)
 const TEXT_PALETTE = ['', '#d6455d', '#e07b39', '#b8860b', '#2f9e6e', '#2f7fc1', '#7b5cc4', '#c2489a', '#8a6a4f'];
@@ -55,7 +100,7 @@ function show(v){
   if (v === 'home') renderHome();
   if (v === 'books') renderShelf();
   if (v === 'stats') renderSub();
-  if (v === 'set') { renderCatEdit(); renderStat(); }
+  if (v === 'set') { renderCatEdit(); renderKidEdit(); renderThemes(); renderStat(); }
   if (window.Cloud) window.Cloud.onShow(v);
   window.scrollTo(0,0);
 }
@@ -463,7 +508,8 @@ function renderHome(){ renderCal(); if (!dirty) loadRows(); renderRows(); }
 // 항목 순서대로. 아무것도 입력 안 한 항목(미입력)은 빼고, "안 함"이어도 적은 내용은 함께 보여 줌
 function dayData(date){
   const d = new Date(date + 'T00:00');
-  const title = `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
+  const k = curKid(), who = showKids() && k.name ? k.name + ' · ' : '';
+  const title = `${who}${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
   const items = cats.map(c => {
     const rs = recsOf(date, c.id), m = rs.reduce((a,r) => a + r.minutes, 0), r0 = rs[0] || {};
     const books = m ? rs.flatMap(recBooks).map(x => ({ book: db.books[x.isbn] || { title:'(알 수 없는 책)' }, pages: pagesTxt(x), score: +x.score || 0 })) : [];
@@ -525,7 +571,7 @@ function wrapLines(ctx, text, maxW){
 async function dayImage(date, noCovers){
   const t = dayData(date);
   const W = 1080, P = 48, FONT = '-apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-  const C = { pink:'#ef8fa6', soft:'#fde3e9', line:'#f0d3d8', ink:'#4a3b3e', sub:'#9a8a8d', bg:'#fdf3f1', white:'#ffffff', off:'#bcaeb1' };
+  const T = theme(), C = { pink:T.accent, soft:T.accentSoft, line:T.line, ink:T.ink, sub:T.sub, bg:T.bg, white:'#ffffff', off:'#bcaeb1', sun:T.sun };
   if (!noCovers) await Promise.all(t.items.flatMap(x => x.books).map(async k => { k.img = await loadImg(k.book.cover); }));
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
   const innerW = W - P*2, bodyX = P + 28, bodyW = innerW - 56;
@@ -598,7 +644,7 @@ async function dayImage(date, noCovers){
     // 합계
     card(P, y, innerW/2, 92, C.soft); card(P + innerW/2, y, innerW/2, 92, C.white);
     if (draw) { ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = C.ink; ctx.font = `bold 38px ${FONT}`; ctx.fillText('합계', P + 30, y + 48);
-      ctx.fillStyle = '#e7798a'; ctx.fillText(t.total, P + innerW/2 + 30, y + 48);
+      ctx.fillStyle = C.sun; ctx.fillText(t.total, P + innerW/2 + 30, y + 48);
       ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'right'; ctx.fillText('오늘의책장', W - P, y + 92 + 40); }
     y += 92 + 80;
     return y;
@@ -745,7 +791,7 @@ function avgYears(){
 $('#aPrev').onclick = () => { aY--; renderSub(); }; $('#aNext').onclick = () => { aY++; renderSub(); };
 function renderYears(){
   const ys = avgYears();
-  $('#aYears').innerHTML = ys.map(y => `<button class="${y === aY ? 'on' : ''}" data-y="${y}">${y}</button>`).join('');
+  $('#aYears').innerHTML = ys.map(y => { const g = gradeOf(curKid(), y); return `<button class="${y === aY ? 'on' : ''}" data-y="${y}">${y}${g ? `<small>${g}</small>` : ''}</button>`; }).join('');
   $$('#aYears button').forEach(b => b.onclick = () => { aY = +b.dataset.y; renderSub(); });
   const on = $('#aYears .on'); if (on) { const L = $('#aYears'); L.scrollLeft = on.offsetLeft - L.clientWidth / 2 + on.offsetWidth / 2; }
 }
@@ -939,8 +985,73 @@ window.App = {
   refresh(){ const v = (document.querySelector('.view.active')||{}).id; renderStat(); if (v === 'v-home') renderHome(); if (v === 'v-books') renderShelf(); }
 };
 
+/* ---------- 설정 › 화면 색 ---------- */
+function renderThemes(){
+  $('#themePick').innerHTML = Object.entries(THEMES).map(([id, t]) => `<button class="${id === themeId ? 'on' : ''}" data-theme="${id}" style="background:${t.bg};color:${t.ink}">
+    <span class="dots"><i style="background:${t.accent}"></i><i style="background:${t.accentSoft}"></i><i style="background:${t.line}"></i></span>${t.name}</button>`).join('');
+}
+$('#themePick').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  themeId = b.dataset.theme; curKid().theme = themeId; saveKids();
+  applyTheme(); renderThemes();
+});
+
+/* ---------- 아이 ---------- */
+function renderKidBars(){
+  const on = showKids();
+  $$('.kid-bar').forEach(bar => {
+    bar.hidden = !on; if (!on) return;
+    bar.innerHTML = kids.list.map((k, i) => `<button class="${k.id === kids.cur ? 'on' : ''}" data-kid="${esc(k.id)}"><i style="background:${THEMES[k.theme || KID_THEMES[i % KID_THEMES.length]].accent}"></i>${esc(kidLabel(k))}</button>`).join('');
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.kid-bar button'); if (!b || b.dataset.kid === kids.cur) return;
+  if (dirty) return toast('먼저 "입력"을 눌러 저장해 주세요');
+  switchKid(b.dataset.kid);
+});
+function switchKid(id){
+  kids.cur = id; saveKids();
+  sessionStorage.setItem(SP + 'booklog.view', (document.querySelector('.view.active')||{}).id || '');
+  location.reload();
+}
+let kidDelArm = '';
+function renderKidEdit(){
+  const y = schoolYearOf(new Date());
+  $('#kidEdit').innerHTML = kids.list.map(k => `<li data-kid="${esc(k.id)}">
+    <input data-kf="name" value="${esc(k.name)}" maxlength="10" placeholder="이름">
+    <select data-kf="grade" aria-label="${y}학년도 학년"><option value="">학년</option>${GRADES.map((g, i) => `<option value="${i}"${gradeOf(k, y) === g ? ' selected' : ''}>${g}</option>`).join('')}</select>
+    ${k.id === kids.cur ? '<span class="kid-cur">지금 보는 아이</span>' : `<button data-act="pick">보기</button>`}
+    ${kids.list.length > 1 ? '<button class="del" data-act="del" aria-label="삭제">✕</button>' : ''}</li>`).join('');
+}
+$('#kidEdit').addEventListener('change', e => {
+  const li = e.target.closest('li'), k = kids.list.find(x => x.id === li.dataset.kid), f = e.target.dataset.kf; if (!k) return;
+  if (f === 'name') k.name = e.target.value.trim();
+  if (f === 'grade') { if (e.target.value === '') { delete k.gy; delete k.gi; } else { k.gy = schoolYearOf(new Date()); k.gi = +e.target.value; } }
+  saveKids(); renderKidBars();
+});
+$('#kidEdit').addEventListener('click', e => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  const id = btn.closest('li').dataset.kid, k = kids.list.find(x => x.id === id);
+  if (btn.dataset.act === 'pick') { if (dirty) return toast('먼저 "입력"을 눌러 저장해 주세요'); switchKid(id); }
+  if (btn.dataset.act === 'del') {
+    if (id === kids.cur) return toast('지금 보고 있는 아이는 지울 수 없어요. 다른 아이를 먼저 골라 주세요');
+    if (kidDelArm !== id) { kidDelArm = id; toast(`한 번 더 누르면 "${k.name || '이름 없음'}"의 기록이 모두 지워져요`); setTimeout(() => kidDelArm = '', 3000); return; }
+    try { localStorage.removeItem(dataKey(id)); localStorage.removeItem(catKey(id)); } catch {}
+    kids.list = kids.list.filter(x => x.id !== id); kidDelArm = ''; saveKids(); renderKidEdit(); renderKidBars(); toast('지웠어요');
+  }
+});
+$('#kidAdd').onclick = () => {
+  const id = 'k' + Date.now().toString(36);
+  kids.list.push({ id, name: '', theme: KID_THEMES[kids.list.length % KID_THEMES.length] });
+  try { localStorage.setItem(catKey(id), JSON.stringify(cats)); } catch {} // 기록 항목은 지금 아이 것을 복사해서 시작
+  saveKids(); renderKidEdit(); renderKidBars();
+  const inp = $$('#kidEdit input'); inp[inp.length - 1].focus();
+};
+
 /* ---------- 시작 ---------- */
 load();
 renderHome();
+renderKidBars();
+{ const v = sessionStorage.getItem(SP + 'booklog.view'); sessionStorage.removeItem(SP + 'booklog.view'); if (v && v !== 'v-home' && $('#' + v)) show(v.slice(2)); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{}); // 테스트 폴더에서는 test/sw.js
 })();
