@@ -746,7 +746,7 @@ window.__dayImage = dayImage; window.__dayText = dayText;
 /* ---------- 항목 추가 (오늘 화면) ---------- */
 let addOpen = false, addColor = '';
 function addCatHtml(){
-  if (!addOpen) return `<button class="add-cat" id="addCatOpen">+ 항목 추가</button>`;
+  if (!addOpen) return ''; // 항목 추가는 설정에서만
   if (!addColor) addColor = PALETTE.find(p => !cats.some(c => c.color === p)) || PALETTE[cats.length % PALETTE.length];
   return `<div class="add-form">
     <div class="add-title">새 항목</div>
