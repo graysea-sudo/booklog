@@ -259,12 +259,16 @@ $('#photoIn').onchange = async e => {
 
 
 /* ---------- 책 찾기 시트 ---------- */
-let sheetCb = null, results = [], pendingIsbn = '';
+let sheetCb = null, results = [], pendingIsbn = '', sheetVideo = false;
 const isRealIsbn = k => /^97[89]\d{10}$/.test(k||'');
 function manualKey(){ return 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
 function setMsg(text, err){ const m = $('#lookupMsg'); m.textContent = text; m.classList.toggle('err', !!err); }
-function openSheet(title, cb, scan){
-  sheetCb = cb; pendingIsbn = '';
+function openSheet(title, cb, scan, video){
+  sheetCb = cb; pendingIsbn = ''; sheetVideo = !!video;
+  $('#scanBtn').hidden = sheetVideo; $('#photoIn').closest('label').hidden = sheetVideo;
+  $('#isbnIn').placeholder = sheetVideo ? '영화·시리즈 제목 (예: 페파 피그)' : '책 제목 또는 ISBN';
+  $('#mAuthorL').firstChild.textContent = sheetVideo ? '채널·제작' : '저자';
+  $('#mPubL').hidden = sheetVideo; $('#mOk').textContent = sheetVideo ? '이 영상으로 선택' : '이 책으로 선택';
   $('#sheetTitle').textContent = title + ' 고르기';
   $('#isbnIn').value = ''; $('#results').innerHTML = ''; $('#manualForm').hidden = true; setMsg('');
   $('#sheet').hidden = false;
@@ -275,7 +279,8 @@ $('#sheetClose').onclick = closeSheet;
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 function pickBook(b){
   b = {...b}; delete b.saved;
-  if (!b.isbn || (!isRealIsbn(b.isbn) && !db.books[b.isbn])) b.isbn = manualKey();
+  if (!b.isbn || (!isRealIsbn(b.isbn) && !/^v-/.test(b.isbn) && !db.books[b.isbn])) b.isbn = manualKey();
+  if (sheetVideo) b.video = true;
   const book = db.books[b.isbn] || b;
   const cb = sheetCb; closeSheet(); if (cb) cb(book);
 }
@@ -309,7 +314,7 @@ function renderResults(q){
   box.innerHTML = results.map((b,i) => `<li data-i="${i}">${coverHtml(b)}
     <div class="info"><div class="t">${b.saved?'<span class="tag" style="background:var(--pink)">내 책장</span>':''}${esc(b.title)}</div>
     <div class="s">${esc([b.authors, b.publisher, (b.pubDate||'').slice(0,4)].filter(Boolean).join(' · '))}</div></div></li>`).join('')
-    + `<li class="manual" data-manual="1"><div class="info"><div class="t">찾는 책이 없나요? 직접 입력하기</div></div></li>`;
+    + `<li class="manual" data-manual="1"><div class="info"><div class="t">${sheetVideo ? '찾는 영상이 없나요?' : '찾는 책이 없나요?'} 직접 입력하기</div></div></li>`;
   box.querySelectorAll('[data-i]').forEach(li => li.onclick = () => pickBook(results[+li.dataset.i]));
   box.querySelector('[data-manual]').onclick = () => showManual(q);
 }
@@ -327,7 +332,57 @@ async function searchTitle(q){
   setMsg(results.length ? '책을 골라 주세요' : '검색 결과가 없습니다. 직접 입력할 수 있어요.', !results.length);
   renderResults(q);
 }
+/* 영상(OTT) 검색: 애플 아이튠즈 검색(영화·TV 시즌, 한국 스토어) + TVmaze(TV 시리즈). 둘 다 키 없이 쓸 수 있음 */
+function jsonp(url, ms = 8000){
+  return new Promise((res, rej) => {
+    const cb = '__jp' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), s = document.createElement('script');
+    const t = setTimeout(() => { done(); rej(new Error('timeout')); }, ms);
+    const done = () => { clearTimeout(t); delete window[cb]; s.remove(); };
+    window[cb] = d => { done(); res(d); };
+    s.onerror = () => { done(); rej(new Error('load')); };
+    s.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb; document.head.appendChild(s);
+  });
+}
+async function videoFromItunes(q){
+  const base = 'https://itunes.apple.com/search?country=KR&lang=ko_kr&limit=15&term=' + encodeURIComponent(q);
+  const [tv, mv] = await Promise.all([jsonp(base + '&media=tvShow&entity=tvSeason').catch(() => ({})), jsonp(base + '&media=movie&entity=movie').catch(() => ({}))]);
+  const art = u => (u || '').replace(/\/\d+x\d+bb\./, '/300x300bb.');
+  return [...(tv.results || []).map(d => ({ isbn: 'v-it-' + d.collectionId, title: d.collectionName, authors: d.artistName || '', publisher: 'TV', pubDate: d.releaseDate || '', cover: art(d.artworkUrl100), video: true })),
+          ...(mv.results || []).map(d => ({ isbn: 'v-it-' + d.trackId, title: d.trackName, authors: d.artistName || '', publisher: '영화', pubDate: d.releaseDate || '', cover: art(d.artworkUrl100), video: true }))];
+}
+async function videoFromTvmaze(q){
+  const r = await fetch('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(q)); if (!r.ok) return [];
+  return (await r.json()).slice(0, 10).map(({ show: s }) => ({ isbn: 'v-tm-' + s.id, title: s.name, authors: (s.network || s.webChannel || {}).name || '', publisher: 'TV', pubDate: s.premiered || '', cover: (s.image || {}).medium || '', video: true }));
+}
+// 한글 제목은 해외 서비스에서 잘 안 잡혀서, 한국어 위키백과로 영어 제목을 찾아 한 번 더 검색
+async function koToEnTitles(q){
+  const u = 'https://ko.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=6&prop=langlinks|pageimages&lllang=en&lllimit=1&piprop=thumbnail&pithumbsize=300&gsrsearch=' + encodeURIComponent(q);
+  const r = await fetch(u); if (!r.ok) return { en: [], pages: [] };
+  const pages = Object.values((await r.json()).query?.pages || {}).sort((x, y) => x.index - y.index);
+  const en = [...new Set(pages.map(p => ((p.langlinks || [])[0] || {})['*']).filter(Boolean).map(t => t.replace(/\s*\([^)]*\)\s*$/, '')))].slice(0, 3);
+  return { en, pages };
+}
+async function searchVideo(q){
+  q = q.trim(); if (!q) { setMsg('영화나 시리즈 제목을 입력해 주세요', true); return; }
+  $('#manualForm').hidden = true; setMsg('"'+q+'" 검색 중…');
+  const ql = q.toLowerCase();
+  const local = Object.values(db.books).filter(b => b.video && (b.title+' '+(b.authors||'')).toLowerCase().includes(ql)).map(b => ({...b, saved:true}));
+  const [it, tm] = await Promise.all([videoFromItunes(q).catch(() => []), videoFromTvmaze(q).catch(() => [])]);
+  let more = [];
+  if (/[가-힣]/.test(q)) {
+    const ko = await koToEnTitles(q).catch(() => ({ en: [], pages: [] }));
+    const r2 = await Promise.all(ko.en.flatMap(t => [videoFromItunes(t).catch(() => []), videoFromTvmaze(t).catch(() => [])]));
+    more = r2.flat();
+    if (!it.length && !tm.length && !more.length) // 그래도 없으면 위키백과 문서 제목(한글)과 그림으로라도
+      more = ko.pages.map(p => ({ isbn: 'v-kw-' + p.pageid, title: p.title, authors: '', publisher: '', pubDate: '', cover: (p.thumbnail || {}).source || '', video: true }));
+  }
+  const seen = new Set(local.map(b => b.isbn)), names = new Set();
+  results = [...local, ...it, ...tm, ...more].filter(b => { if (!b.title || (!b.saved && seen.has(b.isbn))) return false; const k = b.title.toLowerCase(); if (names.has(k)) return false; names.add(k); return true; });
+  setMsg(results.length ? '골라 주세요' : '검색 결과가 없습니다. 직접 입력할 수 있어요.', !results.length);
+  renderResults(q);
+}
 function search(){
+  if (sheetVideo) return searchVideo($('#isbnIn').value);
   const v = $('#isbnIn').value.trim(), digits = v.replace(/[-\s]/g,'');
   if (/^\d{9}[\dXx]$|^\d{13}$/.test(digits)) handleIsbn(v); else searchTitle(v);
 }
@@ -411,7 +466,7 @@ function renderRows(){
     const r = rows[c.id];
     return `<div class="cat${r.skip?' skipped off':''}" data-c="${esc(c.id)}">
       <div class="cat-head"><i style="background:${esc(c.color)}"></i><b><span>${esc(c.name)}</span> <span class="st">${esc(statusOf(c))}</span></b>
-        ${c.kind==='book' ? `<button data-act="scan" aria-label="바코드 스캔">${ICON_CAM}</button><button data-act="find" aria-label="책 검색">${ICON_FIND}</button>` : ''}<button data-act="pal" class="${rowPal===c.id?'on':''}" aria-label="색 고르기">${ICON_PAL}</button></div>
+        ${c.kind==='book' ? `<button data-act="scan" aria-label="바코드 스캔">${ICON_CAM}</button><button data-act="find" aria-label="책 검색">${ICON_FIND}</button>` : c.kind==='video' ? `<button data-act="find" aria-label="영상 검색">${ICON_FIND}</button>` : ''}<button data-act="pal" class="${rowPal===c.id?'on':''}" aria-label="색 고르기">${ICON_PAL}</button></div>
       ${rowPal === c.id ? palHtml(c) : ''}
       <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
@@ -420,8 +475,8 @@ function renderRows(){
         <div class="bk-covers scroll">${r.books.map((x, bi) => `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
           return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
-          ${x.done ? '' : `<span class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</span>`}
-          <button class="done${x.done ? ' on' : ''}" data-act="done" aria-pressed="${!!x.done}">완독</button>
+          ${x.done || c.kind === 'video' ? '' : `<span class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</span>`}
+          ${c.kind === 'video' ? '' : `<button class="done${x.done ? ' on' : ''}" data-act="done" aria-pressed="${!!x.done}">완독</button>`}
           <select class="score${+x.score ? ' on' : ''}" data-bf="score" aria-label="점수"><option value="">점수</option>${[5,4,3,2,1].map(n => `<option value="${n}"${+x.score === n ? ' selected' : ''}>${n}점</option>`).join('')}</select></div>`; }).join('')}
       </div>` : ''}
       <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
@@ -464,15 +519,25 @@ $('#rows').addEventListener('click', e => {
   if (act === 'skip') { r.skip = !r.skip; if (r.skip) { r.h = ''; r.m = ''; el.querySelector('[data-f=h]').value = ''; el.querySelector('[data-f=m]').value = ''; } dirty = true; refreshRow(id); }
   if (act === 'scan' || act === 'find') openSheet(c.name, book => {
     db.books[book.isbn] = book; r.skip = false; dirty = true;
-    if (r.books.some(x => x.isbn === book.isbn)) toast('이미 추가한 책이에요');
-    else r.books.push({ isbn: book.isbn, p1: lastPage(book.isbn, selDate), p2: '' });
+    if (r.books.some(x => x.isbn === book.isbn)) toast(c.kind === 'video' ? '이미 추가한 영상이에요' : '이미 추가한 책이에요');
+    else r.books.push({ isbn: book.isbn, p1: c.kind === 'video' ? '' : lastPage(book.isbn, selDate), p2: '' });
     renderRows();
-  }, act === 'scan');
+  }, act === 'scan', c.kind === 'video');
   if (act === 'unbook') { r.books.splice(+btn.closest('[data-bi]').dataset.bi, 1); dirty = true; renderRows(); }
   if (act === 'done') { const x = r.books[+btn.closest('[data-bi]').dataset.bi]; x.done = !x.done; if (!x.done) delete x.done; dirty = true; renderRows(); }
 });
 $('#pCancel').onclick = () => { loadRows(); renderRows(); toast('입력 전 상태로 되돌렸어요'); };
 $('#pSave').onclick = () => {
+  // 책·영상이나 내용을 넣었는데 시간이 없으면 저장하지 않고 시간을 먼저 받기 ("안함"은 시간 입력한 것으로 봄)
+  for (const c of cats) {
+    const r = rows[c.id];
+    if (!rowMin(r) && !r.skip && (r.books.length || (r.memo || '').trim())) {
+      toast(`${c.name} 시간을 입력해 주세요 (안 했으면 "안함")`);
+      const el = $(`.cat[data-c="${CSS.escape(c.id)}"]`);
+      if (el) { el.scrollIntoView({ behavior:'smooth', block:'center' }); el.classList.add('need'); setTimeout(() => el.classList.remove('need'), 1600); el.querySelector('[data-f=h]').focus({ preventScroll:true }); }
+      return;
+    }
+  }
   let saved = 0, removed = 0;
   for (const c of cats) {
     const r = rows[c.id], m = rowMin(r), old = recsOf(selDate, c.id);
@@ -485,7 +550,7 @@ $('#pSave').onclick = () => {
     const base = old[0] || { id: Date.now().toString(36) + Math.random().toString(36).slice(2,6), created: Date.now() };
     const rec = { id: base.id, created: base.created, date: selDate, cat: c.id, catName: c.name, type: c.kind === 'book' ? 'book' : 'study',
       minutes: m, skip: !m && r.skip, memo: (r.memo||'').trim() };
-    if (c.kind === 'book' && r.books.length) {
+    if ((c.kind === 'book' || c.kind === 'video') && r.books.length) {
       rec.books = r.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}));
       rec.isbn = rec.books[0].isbn; rec.p1 = rec.books[0].p1; rec.p2 = rec.books[0].p2; // 예전 버전과 호환
     }
@@ -681,12 +746,12 @@ window.__dayImage = dayImage; window.__dayText = dayText;
 /* ---------- 항목 추가 (오늘 화면) ---------- */
 let addOpen = false, addColor = '';
 function addCatHtml(){
-  if (!addOpen) return `<button class="add-cat" id="addCatOpen">+ 항목 추가</button>`;
+  if (!addOpen) return ''; // 항목 추가는 설정에서만
   if (!addColor) addColor = PALETTE.find(p => !cats.some(c => c.color === p)) || PALETTE[cats.length % PALETTE.length];
   return `<div class="add-form">
     <div class="add-title">새 항목</div>
     <input id="ncName" maxlength="12" placeholder="예: 수학, 과학책, 피아노">
-    <div class="kind-seg"><button data-kind="time" class="on">시간만 기록</button><button data-kind="book">책 고르기 포함</button></div>
+    <div class="kind-seg"><button data-kind="time" class="on">시간만</button><button data-kind="book">책 고르기</button><button data-kind="video">영상 고르기</button></div>
     <div class="swatches">${PALETTE.map(p => `<button class="sw${p===addColor?' on':''}" data-color="${p}" style="background:${p}" aria-label="색"></button>`).join('')}</div>
     <div class="btn-row"><button id="ncCancel">취소</button><button class="primary" id="ncOk">추가</button></div></div>`;
 }
@@ -890,7 +955,7 @@ function renderCatEdit(){
     <span class="handle" aria-label="끌어서 순서 바꾸기"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span>
     <button class="sw sw-a" data-act="color" aria-label="내용 글자 색 고르기"><span${tcStyle(c)}>가</span></button>
     <input data-f="name" value="${esc(c.name)}" maxlength="12">
-    <select data-f="kind"><option value="book"${c.kind==='book'?' selected':''}>책</option><option value="time"${c.kind!=='book'?' selected':''}>시간만</option></select>
+    <select data-f="kind"><option value="book"${c.kind==='book'?' selected':''}>책</option><option value="video"${c.kind==='video'?' selected':''}>영상</option><option value="time"${c.kind!=='book'&&c.kind!=='video'?' selected':''}>시간만</option></select>
     <button class="del" data-act="del" aria-label="삭제">✕</button>
     ${i === colorOpen ? palHtml(c) : ''}</li>`).join('');
 }

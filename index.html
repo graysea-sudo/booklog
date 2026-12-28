@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-navy-180.png">
 <link rel="icon" href="icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=12281620">
+<link rel="stylesheet" href="style.css?v=12281730">
 </head>
 <body>
 <main>
@@ -127,7 +127,7 @@
     <button id="kidAdd">아이 추가</button>
 
     <h2>기록 항목</h2>
-    <p class="hint">달력 아래 입력칸에 나오는 항목입니다. 왼쪽 손잡이(≡)를 위아래로 끌면 순서가 바뀌고, 동그란 "가" 버튼을 누르면 내용 글자 색을 고를 수 있어요. "책" 종류는 바코드 스캔과 제목 검색으로 책을 고를 수 있어요.</p>
+    <p class="hint">달력 아래 입력칸에 나오는 항목입니다. 왼쪽 손잡이(≡)를 위아래로 끌면 순서가 바뀌고, 동그란 "가" 버튼을 누르면 내용 글자 색을 고를 수 있어요. "책" 종류는 바코드 스캔과 제목 검색으로 책을, "영상" 종류는 제목 검색으로 영화·시리즈(표지 포함)를 고를 수 있어요.</p>
     <ul class="cat-edit" id="catEdit"></ul>
     <button id="catAdd">항목 추가</button>
 
@@ -173,8 +173,8 @@
     <ul class="recs results" id="results"></ul>
     <div id="manualForm" hidden>
       <label>제목<input id="mTitle"></label>
-      <label>저자<input id="mAuthor"></label>
-      <label>출판사<input id="mPub"></label>
+      <label id="mAuthorL">저자<input id="mAuthor"></label>
+      <label id="mPubL">출판사<input id="mPub"></label>
       <button class="primary big" id="mOk">이 책으로 선택</button>
     </div>
   </div>
@@ -191,9 +191,9 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="zxing.min.js"></script>
-<script src="app-config.js?v=12281620"></script>
-<script src="app.js?v=12281620"></script>
-<script src="firebase-config.js?v=12281620"></script>
-<script type="module" src="cloud.js?v=12281620"></script>
+<script src="app-config.js?v=12281730"></script>
+<script src="app.js?v=12281730"></script>
+<script src="firebase-config.js?v=12281730"></script>
+<script type="module" src="cloud.js?v=12281730"></script>
 </body>
 </html>
