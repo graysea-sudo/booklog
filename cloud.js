@@ -6,6 +6,8 @@ const { esc, fmtMin, ymd, pad, toast } = A;
 const cfg = window.FIREBASE_CONFIG;
 // 테스트 버전은 서버 저장 위치도 따로 (같은 계정으로 로그인해도 실제 앱 기록과 섞이지 않게)
 const UC = window.IS_TEST ? 'testAccounts' : 'accounts', GC = window.IS_TEST ? 'testTeams' : 'teams';
+// 모두가 같이 쓰는 AR 지수 목록 (ISBN → 숫자만, 누가 적었는지는 남기지 않음)
+const ARC = window.IS_TEST ? 'testArBooks' : 'arBooks';
 // '빼기' 버전: 로그인·기기 맞추기만, 그룹(함께 보기)은 없음
 const NO_TEAM = !!window.NO_TEAM;
 
@@ -40,7 +42,7 @@ function toRemote(rec, kid = A.kidId, kidName = A.kidName, books = A.db.books){
     out.book = { title:b.title||'', authors:b.authors||'', publisher:b.publisher||'', cover:b.cover||'', pubDate:b.pubDate||'' };
   }
   if (Array.isArray(rec.books)) out.books = rec.books.map(x => { const b = db.books[x.isbn] || {};
-    return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', done:!!x.done, score:+x.score||0, title:b.title||'', authors:b.authors||'', cover:b.cover||'', video:!!b.video }; });
+    return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', done:!!x.done, score:+x.score||0, title:b.title||'', authors:b.authors||'', cover:b.cover||'', video:!!b.video, ar:b.ar||'', arT:+b.arT||0 }; });
   out.uid = state.user.uid;
   out.name = state.profile && state.profile.name || '';
   out.kid = kid || 'k0'; out.kidName = kidName || '';
@@ -52,17 +54,25 @@ const recRef = id => fb.doc(fs, GC, state.group.id, 'records', id);
 // 내 계정 저장소: 같은 계정으로 로그인한 기기(PC·휴대폰)끼리 기록을 자동으로 맞춤. 그룹과 상관없이 동작
 const myRef = id => fb.doc(fs, UC, state.user.uid, 'records', id);
 // 서버 기록 → 앱 기록
+let arChanged = false;
 function fromRemote(r, db){
   const { uid, name, book, updated, kid, kidName, upd, ...rec } = r;
   rec.updated = +upd || 0; rec.synced = state.user.uid;
   if (!rec.skip) delete rec.skip;
   if (book && rec.isbn && !db.books[rec.isbn]) db.books[rec.isbn] = { isbn:rec.isbn, ...book };
   if (Array.isArray(rec.books)) {
-    for (const x of rec.books) if (x.isbn && !db.books[x.isbn]) db.books[x.isbn] = Object.assign({ isbn:x.isbn, title:x.title, authors:x.authors, cover:x.cover }, x.video ? { video:true } : {});
+    for (const x of rec.books) {
+      if (x.isbn && !db.books[x.isbn]) db.books[x.isbn] = Object.assign({ isbn:x.isbn, title:x.title, authors:x.authors, cover:x.cover }, x.video ? { video:true } : {});
+      const b = db.books[x.isbn]; // AR 지수: 더 나중에 고친 값
+      if (b && +x.arT > (+b.arT || 0)) { if (x.ar) b.ar = x.ar; else delete b.ar; b.arT = +x.arT; arChanged = true; }
+    }
     rec.books = rec.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}));
   }
   return rec;
 }
+
+// 그룹에 올릴 때는 AR 지수를 뺌 (AR BookFinder 내용은 나만 보기)
+const forTeam = d => Array.isArray(d.books) ? { ...d, books: d.books.map(({ ar, arT, ...x }) => x) } : d;
 
 /* ---------- 앱 → 클라우드 ---------- */
 const Cloud = window.Cloud = {
@@ -70,7 +80,7 @@ const Cloud = window.Cloud = {
     if (!state.user) return;
     const d = toRemote(rec);
     fb.setDoc(myRef(rec.id), d).catch(e => toast('기기 맞추기 저장 실패: ' + errMsg(e)));
-    if (state.group) fb.setDoc(recRef(rec.id), d).catch(e => toast('공유 저장 실패: ' + errMsg(e)));
+    if (state.group) fb.setDoc(recRef(rec.id), forTeam(d)).catch(e => toast('공유 저장 실패: ' + errMsg(e)));
   },
   remove(id){
     if (!state.user) return;
@@ -85,7 +95,7 @@ const Cloud = window.Cloud = {
     let n = 0;
     for (let i = 0; i < items.length; i += 400) {
       const batch = fb.writeBatch(fs);
-      for (const d of items.slice(i, i+400)) { batch.set(recRef(d.id), d); n++; }
+      for (const d of items.slice(i, i+400)) { batch.set(recRef(d.id), forTeam(d)); n++; }
       await batch.commit();
     }
     return n;
@@ -93,6 +103,16 @@ const Cloud = window.Cloud = {
   saveCats(list){
     if (!state.user) return;
     fb.setDoc(fb.doc(fs, UC, state.user.uid), { catsBy: { [A.kidId || 'k0']: list } }, { merge:true }).catch(e => console.warn('cats', e));
+  },
+  arReady(){ return !!(fs && state.user); },
+  async arGet(isbn){
+    if (!fs || !state.user) return null;
+    const d = await fb.getDoc(fb.doc(fs, ARC, isbn));
+    return d.exists() ? d.data().ar || null : null;
+  },
+  arPut(isbn, ar){
+    if (!fs || !state.user || !/^\d{13}$/.test(isbn) || !/^\d{1,2}(\.\d)?$/.test(ar)) return;
+    fb.setDoc(fb.doc(fs, ARC, isbn), { ar, t: fb.serverTimestamp() }).catch(e => console.warn('ar', e));
   },
   saveKids(k){
     if (!state.user) return;
@@ -110,7 +130,7 @@ function watchMine(){
   const q = fb.query(fb.collection(fs, UC, uid, 'records'), fb.where('kid', '==', kid));
   unsubMine = fb.onSnapshot(q, snap => {
     const db = A.db, del = db.deleted || {}, slot = r => r.date + '|' + r.cat, t = r => +r.updated || +r.created || 0;
-    let changed = false;
+    let changed = false; arChanged = false;
     const remote = new Map();
     snap.forEach(d => remote.set(d.id, fromRemote(d.data(), db)));
     for (const [id, rec] of remote) {
@@ -138,7 +158,7 @@ function watchMine(){
       // 처음 연결할 때: 이 기기에만 있는 기록을 올림
       if (firstServer) { firstServer = false; for (const r of db.records) if (r.synced !== uid && !remote.has(r.id)) Cloud.put(r); }
     }
-    if (changed) { A.persist(); A.refresh(); }
+    if (changed || arChanged) { A.persist(); A.refresh(); }
   }, e => console.warn('mine', e));
 }
 
@@ -357,7 +377,7 @@ async function boot(){
         const kid = A.kidId || 'k0', by = state.profile.catsBy || {};
         const cl = by[kid] || (kid === 'k0' ? state.profile.cats : null);
         if (Array.isArray(cl) && cl.length) A.setCats(cl); else Cloud.saveCats(A.cats);
-        watchMine(); pushOtherKids();
+        watchMine(); pushOtherKids(); A.refresh(); // 로그인 뒤 빈 AR 칸 채우기
         if (state.profile.group && !NO_TEAM) {
           const g = await fb.getDoc(fb.doc(fs, GC, state.profile.group));
           if (g.exists()) { state.group = { id: g.id, ...g.data() }; watchGroup(); }

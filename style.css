@@ -331,3 +331,8 @@ html:has(#v-set.active),body:has(#v-set.active){background:light-dark(#f3f3f4,#1
 .time input{padding:0 2px;min-height:28px;height:28px;line-height:28px}
 .time .u{font-size:13px}
 .quick button{min-height:28px;height:28px}
+
+/* AR (영어책): 쪽수와 같은 줄. 다른 사람이 적은 값은 점선 테두리 */
+.bk-ar{display:flex;align-items:center;gap:2px;flex:none;font-size:12px;color:var(--sub)}
+.bk-ar input{width:40px;margin:0;padding:3px 2px;min-height:28px;font-size:14px;text-align:center}
+.bk-ar input.shared{border-style:dashed;color:var(--sub)}

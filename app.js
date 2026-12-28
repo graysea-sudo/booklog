@@ -87,6 +87,7 @@ function persist(){
   catch(e){ toast('저장에 실패했습니다: ' + e.message); return false; }
 }
 function saveCats(sync = true){ try { localStorage.setItem(CKEY, JSON.stringify(cats)); } catch {} if (sync && window.Cloud) window.Cloud.saveCats(cats); }
+const arOn = c => c.kind === 'book' && (c.ar ?? /영어|집중/.test(c.name || ''));
 const catById = id => cats.find(c => c.id === id) || { id, name: (db.records.find(r => r.cat === id) || {}).catName || '기타', kind:'time', color:'#c9b8a6' };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 // 개인 키(설정에서 입력)가 있으면 그걸, 없으면 앱 공용 키(app-config.js)를 사용
@@ -478,12 +479,13 @@ function renderRows(){
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
           return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
           ${x.done || c.kind === 'video' ? '' : `<span class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</span>`}
+          ${arOn(c) ? `<span class="bk-ar" data-isbn="${esc(x.isbn)}"><span class="u">AR</span><input data-ar class="${b.arShared ? 'shared' : ''}" inputmode="decimal" maxlength="4" value="${esc(b.ar || '')}" placeholder="-" aria-label="AR"></span>` : ''}
           ${c.kind === 'video' ? '' : `<button class="done${x.done ? ' on' : ''}" data-act="done" aria-pressed="${!!x.done}">완독</button>`}
           <select class="score${+x.score ? ' on' : ''}" data-bf="score" aria-label="점수"><option value="">점수</option>${[5,4,3,2,1].map(n => `<option value="${n}"${+x.score === n ? ' selected' : ''}>${n}점</option>`).join('')}</select></div>`; }).join('')}
       </div>` : ''}
       <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
-  renderChips();
+  renderChips(); arFill();
 }
 function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자만 갱신
   const el = $(`.cat[data-c="${CSS.escape(id)}"]`); if (!el) return;
@@ -494,6 +496,13 @@ function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자�
   renderChips();
 }
 $('#rows').addEventListener('input', e => {
+  if (e.target.matches('[data-ar]')) {
+    const el = e.target.closest('.cat'), x = rows[el.dataset.c].books[+e.target.closest('[data-bi]').dataset.bi], b = db.books[x.isbn]; if (!b) return;
+    const v = e.target.value.replace(/[^0-9.]/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v;
+    if (v) b.ar = v; else delete b.ar; b.arT = Date.now(); delete b.arShared; dirty = true;
+    e.target.classList.remove('shared');
+    return;
+  }
   const bf = e.target.dataset.bf; if (!bf) return;
   const el = e.target.closest('.cat'), mb = e.target.closest('[data-bi]');
   rows[el.dataset.c].books[+mb.dataset.bi][bf] = e.target.value; dirty = true;
@@ -505,6 +514,26 @@ $('#rows').addEventListener('input', e => {
   if ((f === 'h' || f === 'm') && rowMin(r)) r.skip = false;
   refreshRow(el.dataset.c);
 });
+$('#rows').addEventListener('change', e => {
+  if (!e.target.matches('[data-ar]')) return;
+  const isbn = e.target.closest('.bk-ar').dataset.isbn, b = db.books[isbn];
+  if (b && b.ar && window.Cloud && window.Cloud.arPut) window.Cloud.arPut(isbn, b.ar);
+});
+// AR 칸이 비어 있으면 다른 사람이 적어 둔 값을 찾아 채움 (로그인한 경우)
+const arAsked = new Set();
+function arFill(){
+  if (!window.Cloud || !window.Cloud.arReady || !window.Cloud.arReady()) return;
+  for (const c of cats) if (arOn(c) && rows[c.id]) for (const x of rows[c.id].books) {
+    const b = db.books[x.isbn];
+    if (!b || b.ar || arAsked.has(x.isbn) || !/^\d{13}$/.test(x.isbn)) continue;
+    arAsked.add(x.isbn);
+    window.Cloud.arGet(x.isbn).then(v => {
+      if (!v || b.ar) return;
+      b.ar = v; b.arShared = true; b.arT = Date.now(); persist();
+      for (const el of document.querySelectorAll(`.bk-ar[data-isbn="${CSS.escape(x.isbn)}"]`)) { const inp = el.querySelector('input'); inp.value = v; inp.classList.add('shared'); }
+    }).catch(() => arAsked.delete(x.isbn));
+  }
+}
 $('#rows').addEventListener('click', e => {
   const btn = e.target.closest('button'); if (!btn || !btn.closest('.cat')) return;
   const el = btn.closest('.cat'), id = el.dataset.c, r = rows[id], c = cats.find(x => x.id === id);
@@ -959,14 +988,14 @@ function renderCatEdit(){
     <span class="handle" aria-label="끌어서 순서 바꾸기"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span>
     <button class="sw sw-a" data-act="color" aria-label="내용 글자 색 고르기"><span${tcStyle(c)}>가</span></button>
     <input data-f="name" value="${esc(c.name)}" maxlength="12">
-    <select data-f="kind"><option value="book"${c.kind==='book'?' selected':''}>책</option><option value="video"${c.kind==='video'?' selected':''}>영상</option><option value="time"${c.kind!=='book'&&c.kind!=='video'?' selected':''}>시간만</option></select>
+    <select data-f="kind"><option value="book"${c.kind==='book'&&!arOn(c)?' selected':''}>책</option><option value="bookar"${arOn(c)?' selected':''}>책+AR</option><option value="video"${c.kind==='video'?' selected':''}>영상</option><option value="time"${c.kind!=='book'&&c.kind!=='video'?' selected':''}>시간만</option></select>
     <button class="del" data-act="del" aria-label="삭제">✕</button>
     ${i === colorOpen ? palHtml(c) : ''}</li>`).join('');
 }
 $('#catEdit').addEventListener('change', e => {
   const li = e.target.closest('li'), c = cats[+li.dataset.i], f = e.target.dataset.f;
   if (f === 'name') { const v = e.target.value.trim(); if (!v) { e.target.value = c.name; return; } c.name = v; }
-  if (f === 'kind') c.kind = e.target.value;
+  if (f === 'kind') { const v = e.target.value; c.kind = v === 'bookar' ? 'book' : v; if (c.kind === 'book') c.ar = v === 'bookar'; else delete c.ar; }
   saveCats(); dirty = false;
 });
 // 손잡이를 위아래로 끌어 순서 바꾸기 (터치/마우스 공통)
