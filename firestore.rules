@@ -3,7 +3,8 @@ rules_version = '2';
 // - accounts/{내uid}: 내 정보와 내 기록. 나만 읽고 씀 (같은 계정으로 로그인한 기기끼리 자동으로 맞춤)
 // - teams/{그룹코드}: 그룹 코드(문서 ID)를 아는 로그인 사용자만 들어갈 수 있음 (그룹 목록 조회는 불가)
 //   그룹 멤버만 그 그룹의 기록을 볼 수 있고, 기록은 본인 것만 쓰고 고치고 지울 수 있음
-// - 테스트 버전은 testAccounts, testTeams 에 따로 저장 (실제 기록과 섞이지 않게)
+// - arBooks/{ISBN}: 모두가 같이 쓰는 AR 지수 (숫자만, 누가 적었는지는 없음)
+// - 테스트 버전은 testAccounts, testTeams, testArBooks 에 따로 저장 (실제 기록과 섞이지 않게)
 // - 한 계정이 아이 여럿을 기록: 기록마다 kid(아이 id), kidName(아이 이름). '안함' 기록은 0분
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -20,6 +21,16 @@ service cloud.firestore {
           && request.resource.data.date is string && request.resource.data.date.size() == 10
           && (!('memo' in request.resource.data) || request.resource.data.memo.size() <= 5000);
       }
+    }
+
+    // AR 지수 목록: 로그인한 사람은 누구나 ISBN으로 하나씩 읽고, 적거나 고칠 수 있음. 숫자와 시각만 저장
+    match /{ac}/{isbn} {
+      allow get: if ac in ['arBooks', 'testArBooks'] && signedIn();
+      allow create, update: if ac in ['arBooks', 'testArBooks'] && signedIn()
+        && isbn.matches('^[0-9]{13}$')
+        && request.resource.data.keys().hasOnly(['ar', 't'])
+        && request.resource.data.ar is string && request.resource.data.ar.matches('^[0-9]{1,2}([.][0-9])?$')
+        && request.resource.data.t == request.time;
     }
 
     match /{tc}/{g} {
