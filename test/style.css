@@ -288,3 +288,15 @@ html:has(#v-stats.active),body:has(#v-stats.active){background:light-dark(#f3f6f
 .bk-line .done{padding:0 8px}
 .bk-line .score{flex:none;width:auto;min-height:30px;margin:0;padding:0 6px;border-radius:8px;font-size:13px;color:var(--sub);background:var(--card);-webkit-appearance:none;appearance:none;text-align:center}
 .bk-line .score.on{background:#8f9aa6;border-color:#8f9aa6;color:#fff;font-weight:700}
+/* 아이 고르기 */
+.kid-bar{display:flex;gap:6px;margin:0 0 10px;padding-bottom:2px}
+.kid-bar button{flex:none;min-height:36px;border-radius:18px;padding:0 16px;font-size:14px;background:var(--card);color:var(--ink)}
+.kid-bar button.on{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:700}
+.kid-edit{list-style:none;margin:0 0 8px;padding:0}
+.kid-edit li{display:grid;grid-template-columns:1fr 84px auto auto;gap:6px;align-items:center;margin-bottom:6px}
+.kid-edit input,.kid-edit select{margin:0}
+.kid-edit button{min-height:40px;padding:0 12px}
+.kid-edit .del{width:40px;padding:0;color:var(--danger)}
+.kid-cur{font-size:12px;color:var(--pink);font-weight:700;white-space:nowrap;padding:0 4px}
+.yr-list button small{display:block;font-size:12px;font-weight:600;line-height:1.1}
+.yr-list button{line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center}
