@@ -12,14 +12,14 @@ const fmtMin = m => { m = +m || 0; const h = Math.floor(m/60), r = m%60; return 
 /* ---------- 화면 색(테마) ---------- */
 // 밝은 화면 색만 바꾸고, 어두운 화면(다크 모드) 색은 그대로 둠
 const THEMES = {
-  pink:  { name:'분홍',        bg:'#fdf3f1', soft:'#fff8f6', ink:'#4a3b3e', sub:'#9a8a8d', line:'#f3dfdc', accent:'#ef8fa6', accentSoft:'#fde3e9', sun:'#e7798a', sat:'#86a6d8', butter:'#fdf0b5', shadow:'rgba(239,143,166,.14)' },
   sage:  { name:'크림·세이지', bg:'#f6f4ee', soft:'#fbfaf6', ink:'#3f4640', sub:'#878e88', line:'#e5e2d8', accent:'#7fa38a', accentSoft:'#e2ece4', sun:'#c9776b', sat:'#6f93b8', butter:'#f1e9cc', shadow:'rgba(90,110,95,.10)' },
   sky:   { name:'하늘·블루',   bg:'#f2f5f9', soft:'#f8fafc', ink:'#34404d', sub:'#7d8a98', line:'#dfe6ee', accent:'#6b93bd', accentSoft:'#e2ebf5', sun:'#d2747f', sat:'#5f86c4', butter:'#e6eef8', shadow:'rgba(70,100,140,.10)' },
-  beige: { name:'베이지·코랄', bg:'#f8f3ec', soft:'#fcf9f5', ink:'#4a4038', sub:'#978c81', line:'#ebe2d6', accent:'#d19676', accentSoft:'#f5e5d9', sun:'#c96f62', sat:'#7b97bd', butter:'#f4eacb', shadow:'rgba(150,110,80,.10)' }
+  beige: { name:'베이지·코랄', bg:'#f8f3ec', soft:'#fcf9f5', ink:'#4a4038', sub:'#978c81', line:'#ebe2d6', accent:'#d19676', accentSoft:'#f5e5d9', sun:'#c96f62', sat:'#7b97bd', butter:'#f4eacb', shadow:'rgba(150,110,80,.10)' },
+  pink:  { name:'분홍',        bg:'#fdf3f1', soft:'#fff8f6', ink:'#4a3b3e', sub:'#9a8a8d', line:'#f3dfdc', accent:'#ef8fa6', accentSoft:'#fde3e9', sun:'#e7798a', sat:'#86a6d8', butter:'#fdf0b5', shadow:'rgba(239,143,166,.14)' },
 };
 const DARK = { bg:'#221a1c', soft:'#382c30', ink:'#f3e6e8', sub:'#b9a6aa', line:'#4a3a3e', accent:'#f2a2b5', accentSoft:'#5a3a44', sun:'#f29aa8', sat:'#9cb7e3', butter:'#6b5d2c' };
 const THKEY = (window.STORAGE_PREFIX || '') + 'booklog.theme';
-let themeId = 'pink'; try { themeId = localStorage.getItem(THKEY) || 'pink'; } catch {} if (!THEMES[themeId]) themeId = 'pink';
+let themeId = 'sage'; try { themeId = localStorage.getItem(THKEY) || 'sage'; } catch {} if (!THEMES[themeId]) themeId = 'sage';
 const theme = () => THEMES[themeId];
 function applyTheme(){
   const t = theme(), st = document.documentElement.style, ld = (l, d) => `light-dark(${l},${d})`;
