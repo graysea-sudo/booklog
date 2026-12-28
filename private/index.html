@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="../icon-navy-180.png">
 <link rel="icon" href="../icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="../style.css?v=12281730">
+<link rel="stylesheet" href="../style.css?v=12281800">
 <style>.tabs button[data-v="team"],#v-team,.no-team{display:none!important}.tabs{grid-template-columns:repeat(4,1fr)!important}</style>
 </head>
 <body>
@@ -140,10 +140,10 @@
     <label>카카오 REST API 키<input id="kakaoKey" autocomplete="off" spellcheck="false"></label>
     <button id="saveKey">키 저장</button>
 
-    <h2>백업</h2>
-    <p class="hint">기록은 이 기기의 브라우저 안에 저장됩니다. 앱을 지우거나 사파리 데이터를 지우면 사라지니 가끔 백업해 두세요.</p>
-    <div class="btn-row"><button id="exportBtn">백업 파일 내보내기</button>
-    <label class="btn">백업 파일 불러오기<input type="file" id="importIn" accept="application/json,.json" hidden></label></div>
+    <h2>백업 · 다른 기기와 맞추기</h2>
+    <p class="hint">기록은 이 기기 안에만 저장돼요. <b>내보내기</b>는 모든 아이의 기록을 파일 하나로 만들어요. 다른 기기(PC·휴대폰)에서 그 파일을 <b>가져오기</b> 하면 지우지 않고 합쳐요. 같은 날·같은 항목이 양쪽에 있으면 더 최근에 고친 쪽이 남아요. 양쪽을 똑같이 맞추려면 A에서 내보내 B에서 가져온 뒤, B에서 다시 내보내 A에서 가져오세요.</p>
+    <div class="btn-row"><button id="exportBtn">내보내기 (모든 아이)</button>
+    <label class="btn">가져와서 합치기<input type="file" id="importIn" accept="application/json,.json" hidden></label></div>
     <div id="setMsg" class="msg"></div>
     <p class="hint" id="stat"></p>
   </section>
@@ -192,9 +192,9 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="../zxing.min.js"></script>
-<script src="../app-config.js?v=12281730"></script>
-<script src="../app.js?v=12281730"></script>
-<script src="../firebase-config.js?v=12281730"></script>
-<script type="module" src="../cloud.js?v=12281730"></script>
+<script src="../app-config.js?v=12281800"></script>
+<script src="../app.js?v=12281800"></script>
+<script src="../firebase-config.js?v=12281800"></script>
+<script type="module" src="../cloud.js?v=12281800"></script>
 </body>
 </html>

@@ -544,7 +544,7 @@ $('#pSave').onclick = () => {
     if (m > 1440) return toast(`${c.name}: 하루 24시간을 넘을 수 없어요`);
     const keep = m > 0 || r.skip;
     if (!keep) { // 지우기
-      for (const o of old) { db.records = db.records.filter(x => x !== o); if (window.Cloud) window.Cloud.remove(o.id); removed++; }
+      for (const o of old) { db.records = db.records.filter(x => x !== o); if (window.Cloud) window.Cloud.remove(o.id); markDeleted(o); removed++; }
       continue;
     }
     const base = old[0] || { id: Date.now().toString(36) + Math.random().toString(36).slice(2,6), created: Date.now() };
@@ -555,7 +555,10 @@ $('#pSave').onclick = () => {
       rec.isbn = rec.books[0].isbn; rec.p1 = rec.books[0].p1; rec.p2 = rec.books[0].p2; // 예전 버전과 호환
     }
     if (c.kind !== 'book') rec.subject = c.name;
-    for (const o of old.slice(1)) { db.records = db.records.filter(x => x !== o); if (window.Cloud) window.Cloud.remove(o.id); }
+    for (const o of old.slice(1)) { db.records = db.records.filter(x => x !== o); if (window.Cloud) window.Cloud.remove(o.id); markDeleted(o); }
+    // 고친 시각: 내용이 바뀌었을 때만 새로 (기기끼리 합칠 때 더 최근 것을 남기려고)
+    const same = old[0] && JSON.stringify({...old[0], updated:0}) === JSON.stringify({...rec, updated:0});
+    rec.updated = same && old[0].updated ? old[0].updated : Date.now();
     const i = db.records.indexOf(old[0]);
     if (i >= 0) db.records[i] = rec; else db.records.push(rec);
     if (m > 0 && window.Cloud) window.Cloud.put(rec);
@@ -1015,28 +1018,75 @@ $('#catAdd').onclick = () => {
 /* ---------- 설정 / 백업 ---------- */
 $('#kakaoKey').value = getKakaoKey();
 $('#saveKey').onclick = () => { try { localStorage.setItem(KKEY, $('#kakaoKey').value.trim()); toast('저장했습니다'); } catch(e){ toast(e.message); } };
+// 백업 파일: 모든 아이의 기록·항목·책을 한 파일로. 가져올 때는 지우지 않고 합침
+function markDeleted(o){ (db.deleted ||= {})[o.id] = Date.now(); }
+function readKid(id){
+  if (id === kids.cur) return { db, cats };
+  let d = { books:{}, records:[] }, c = null;
+  try { const raw = localStorage.getItem(dataKey(id)); if (raw) d = Object.assign({ books:{}, records:[] }, JSON.parse(raw)); } catch {}
+  try { c = JSON.parse(localStorage.getItem(catKey(id)) || 'null'); } catch {}
+  return { db: d, cats: Array.isArray(c) && c.length ? c : DEFAULT_CATS.map(x => ({...x})) };
+}
+function writeKid(id, d, c){
+  if (id === kids.cur) { db = d; cats = c; persist(); saveCats(); return; }
+  localStorage.setItem(dataKey(id), JSON.stringify(d)); localStorage.setItem(catKey(id), JSON.stringify(c));
+}
+const recTime = r => r.updated || r.created || 0;
+// 같은 날·같은 항목 기록은 한 칸이므로, 둘 다 있으면 더 최근에 고친 쪽을 남김
+function mergeKid(d, c, inD, inC){
+  let added = 0, updated = 0;
+  const del = Object.assign({}, inD.deleted || {}, d.deleted || {});
+  for (const [id, t] of Object.entries(inD.deleted || {})) del[id] = Math.max(t, (d.deleted || {})[id] || 0);
+  const slot = r => r.date + '|' + r.cat, mine = new Map(d.records.map(r => [slot(r), r]));
+  for (const r of inD.records || []) {
+    if (!r || !r.id || !r.date) continue;
+    if (del[r.id] && del[r.id] >= recTime(r)) continue;
+    const m = d.records.find(x => x.id === r.id) || mine.get(slot(r));
+    if (!m) { d.records.push(r); mine.set(slot(r), r); added++; }
+    else if (recTime(r) > recTime(m)) { d.records[d.records.indexOf(m)] = r; mine.set(slot(r), r); updated++; }
+  }
+  d.records = d.records.filter(r => !(del[r.id] && del[r.id] >= recTime(r)));
+  d.deleted = del;
+  d.books = Object.assign({}, inD.books || {}, d.books || {});
+  for (const x of inC || []) if (x && x.id && !c.find(y => y.id === x.id)) c.push(x);
+  for (const r of d.records) if (!r.cat) { r.cat = r.type === 'study' ? 'study' : 'kbook'; }
+  return { added, updated };
+}
 $('#exportBtn').onclick = async () => {
-  const json = JSON.stringify({...db, cats}, null, 1);
-  const name = `booklog-backup-${ymd(new Date())}.json`;
+  const data = {};
+  for (const k of kids.list) data[k.id] = readKid(k.id);
+  const json = JSON.stringify({ app:'booklog', v:2, exported: new Date().toISOString(), kids: kids.list, data }, null, 1);
+  const name = `booklog-${ymd(new Date())}.json`;
   const file = new File([json], name, {type:'application/json'});
   if (navigator.canShare && navigator.canShare({files:[file]})) {
     try { await navigator.share({files:[file], title:name}); return; } catch(e){ if (e.name === 'AbortError') return; }
   }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+  const el = document.createElement('a'); el.href = URL.createObjectURL(file); el.download = name; el.click();
+  setTimeout(()=>URL.revokeObjectURL(el.href), 5000);
 };
 $('#importIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (dirty) { $('#setMsg').textContent = '오늘 화면에서 먼저 "입력"을 눌러 저장해 주세요.'; return; }
   try {
     const j = JSON.parse(await f.text());
-    if (!j || !Array.isArray(j.records) || typeof j.books !== 'object') throw new Error('형식이 맞지 않습니다');
-    const ids = new Set(db.records.map(r=>r.id)); let n = 0;
-    for (const r of j.records) if (r && r.id && !ids.has(r.id)) { db.records.push(r); n++; }
-    Object.assign(db.books, j.books);
-    if (Array.isArray(j.cats)) for (const c of j.cats) if (!cats.find(x => x.id === c.id)) cats.push(c);
-    saveCats(); for (const r of db.records) if (!r.cat) { r.cat = r.type === 'study' ? 'study' : 'kbook'; r.catName = catById(r.cat).name; }
-    persist(); if (window.Cloud) window.Cloud.uploadAll(); $('#setMsg').textContent = `${n}건을 불러왔습니다 (중복 제외).`; renderStat();
-  } catch(err){ $('#setMsg').textContent = '불러오기 실패: ' + err.message; }
+    let parts; // [{kid, db, cats}]
+    if (j && j.v === 2 && j.data) parts = (j.kids || []).map(k => ({ kid: k, db: (j.data[k.id] || {}).db, cats: (j.data[k.id] || {}).cats })).filter(x => x.db);
+    else if (j && Array.isArray(j.records) && typeof j.books === 'object') parts = [{ kid: curKid(), db: j, cats: j.cats }]; // 예전 백업 파일: 지금 아이에게
+    else throw new Error('형식이 맞지 않습니다');
+    let added = 0, updated = 0, newKids = 0;
+    for (const part of parts) {
+      // 같은 아이 찾기: id가 같거나, 이름이 같으면 같은 아이로 봄
+      let k = kids.list.find(x => x.id === part.kid.id) || (part.kid.name && kids.list.find(x => x.name === part.kid.name));
+      if (!k) { k = { ...part.kid }; if (kids.list.some(x => x.id === k.id)) k.id = 'k' + Date.now().toString(36) + newKids; kids.list.push(k); newKids++; }
+      else { if (!k.name && part.kid.name) k.name = part.kid.name; if (k.gy == null && part.kid.gy != null) { k.gy = part.kid.gy; k.gi = part.kid.gi; } if (!k.theme && part.kid.theme) k.theme = part.kid.theme; }
+      const cur = readKid(k.id), d = cur.db, c = cur.cats;
+      const res = mergeKid(d, c, Object.assign({ books:{}, records:[] }, part.db), part.cats);
+      added += res.added; updated += res.updated; writeKid(k.id, d, c);
+    }
+    saveKids(); renderKidBars(); renderKidEdit(); renderStat(); if (window.Cloud) window.Cloud.uploadAll();
+    $('#setMsg').textContent = `가져와서 합쳤어요: 새 기록 ${added}건, 더 최근 것으로 바뀐 기록 ${updated}건${newKids ? `, 새 아이 ${newKids}명` : ''}.`;
+    loadRows(); renderHome && renderHome();
+  } catch(err){ $('#setMsg').textContent = '가져오기 실패: ' + err.message; }
 };
 function renderStat(){
   const tot = db.records.reduce((a,r)=>a+r.minutes,0);
