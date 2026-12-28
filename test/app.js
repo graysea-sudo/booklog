@@ -512,6 +512,16 @@ $('#rows').addEventListener('click', e => {
 });
 $('#pCancel').onclick = () => { loadRows(); renderRows(); toast('입력 전 상태로 되돌렸어요'); };
 $('#pSave').onclick = () => {
+  // 책·영상이나 내용을 넣었는데 시간이 없으면 저장하지 않고 시간을 먼저 받기 ("안함"은 시간 입력한 것으로 봄)
+  for (const c of cats) {
+    const r = rows[c.id];
+    if (!rowMin(r) && !r.skip && (r.books.length || (r.memo || '').trim())) {
+      toast(`${c.name} 시간을 입력해 주세요 (안 했으면 "안함")`);
+      const el = $(`.cat[data-c="${CSS.escape(c.id)}"]`);
+      if (el) { el.scrollIntoView({ behavior:'smooth', block:'center' }); el.classList.add('need'); setTimeout(() => el.classList.remove('need'), 1600); el.querySelector('[data-f=h]').focus({ preventScroll:true }); }
+      return;
+    }
+  }
   let saved = 0, removed = 0;
   for (const c of cats) {
     const r = rows[c.id], m = rowMin(r), old = recsOf(selDate, c.id);

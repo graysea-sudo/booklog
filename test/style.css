@@ -313,3 +313,18 @@ html:has(#v-stats.active),body:has(#v-stats.active){background:light-dark(#f3f6f
 html:has(#v-set.active),body:has(#v-set.active){background:light-dark(#f3f3f4,#1d1d1f)}
 .kid-bar button i{width:9px;height:9px;border-radius:50%;margin-right:6px;flex:none}
 .kid-bar button.on i{background:#fff!important}
+/* 오늘 화면 항목 칸: 세로 공간 줄이기 */
+.cat-head{padding:4px 8px 0 14px}
+.cat-head b{font-size:15px}
+.cat-head button{width:34px;min-height:34px}
+.cat-head button svg{width:20px;height:20px}
+.time{padding:4px 12px 2px;row-gap:4px}
+.time input{padding:4px 2px;min-height:32px}
+.quick button{min-height:32px;font-size:13px}
+.cat textarea{min-height:42px;padding:6px 14px 8px}
+.bk-list{margin:0 12px 2px}
+.bk-covers{padding:4px 2px 4px;gap:6px}
+.bk-cv img,.bk-cv .cover{width:38px;height:54px}
+.bk-line{min-height:34px}
+.bk-line .pages input,.bk-line .done,.bk-line .score{min-height:28px}
+.cat.need .time input{border-color:var(--danger);box-shadow:0 0 0 3px rgba(213,89,107,.18)}
