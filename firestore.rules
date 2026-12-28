@@ -1,6 +1,7 @@
 rules_version = '2';
 // 오늘의책장 Firestore 보안 규칙
 // - 그룹 코드(문서 ID)를 아는 로그인 사용자만 그룹에 들어갈 수 있음 (그룹 목록 조회는 불가)
+// - 내 기록(users/내uid/records)은 나만: 같은 계정 기기끼리 자동으로 맞춤
 // - 그룹 멤버만 그 그룹의 기록을 볼 수 있음
 // - 기록은 본인 것만 쓰고 고치고 지울 수 있음
 // - 한 계정이 아이 여럿을 기록: 기록마다 kid(아이 id), kidName(아이 이름)
@@ -15,6 +16,14 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
+      // 내 기록 (같은 계정으로 로그인한 기기끼리 맞추기용). 본인만 읽고 씀
+      match /records/{rid} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.id == rid
+          && request.resource.data.date is string && request.resource.data.date.size() == 10
+          && (!('memo' in request.resource.data) || request.resource.data.memo.size() <= 5000);
+      }
     }
 
     match /groups/{g} {

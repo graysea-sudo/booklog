@@ -51,7 +51,9 @@ if (!kids.list.some(k => k.id === kids.cur)) kids.cur = kids.list[0].id;
 const kidSuffix = id => id === 'k0' ? '' : '.' + id;
 const dataKey = id => SP + 'booklog.v1' + kidSuffix(id), catKey = id => SP + 'booklog.cats' + kidSuffix(id);
 const KEY = dataKey(kids.cur), CKEY = catKey(kids.cur), KKEY = SP + 'booklog.kakao';
-const saveKids = () => { try { localStorage.setItem(KIDKEY, JSON.stringify(kids)); } catch {} };
+const saveKids = (sync = true) => { try { localStorage.setItem(KIDKEY, JSON.stringify(kids)); } catch {} if (sync && window.Cloud && window.Cloud.saveKids) window.Cloud.saveKids(kidsForSync()); };
+// 계정에 올리는 아이 목록: 지운 아이(gone)도 같이 올려서 다른 기기에서 다시 살아나지 않게
+const kidsForSync = () => ({ list: kids.list.map(k => ({...k})), gone: kids.gone || [] });
 const curKid = () => kids.list.find(k => k.id === kids.cur) || kids.list[0];
 // 학년도(3월~다음 해 2월) y 의 학년. 학년은 '기준 학년도(gy)에 몇 학년(gi)'으로 저장해 해마다 자동으로 올라감
 const gradeOf = (kid, y) => { if (!kid || kid.gy == null) return ''; const i = kid.gi + (y - kid.gy); return GRADES[i] || ''; };
@@ -561,8 +563,7 @@ $('#pSave').onclick = () => {
     rec.updated = same && old[0].updated ? old[0].updated : Date.now();
     const i = db.records.indexOf(old[0]);
     if (i >= 0) db.records[i] = rec; else db.records.push(rec);
-    if (m > 0 && window.Cloud) window.Cloud.put(rec);
-    if (!m && old[0] && window.Cloud) window.Cloud.remove(rec.id);
+    if (window.Cloud) window.Cloud.put(rec); // '안함'도 기기끼리 맞춤 (함께 탭에서는 0분이라 안 보임)
     if (m > 0) saved++;
   }
   if (!persist()) return;
@@ -1042,6 +1043,7 @@ function mergeKid(d, c, inD, inC){
     if (!r || !r.id || !r.date) continue;
     if (del[r.id] && del[r.id] >= recTime(r)) continue;
     const m = d.records.find(x => x.id === r.id) || mine.get(slot(r));
+    delete r.synced; // 파일에서 온 기록은 아직 서버와 맞춘 적 없는 것으로
     if (!m) { d.records.push(r); mine.set(slot(r), r); added++; }
     else if (recTime(r) > recTime(m)) { d.records[d.records.indexOf(m)] = r; mine.set(slot(r), r); updated++; }
   }
@@ -1094,7 +1096,37 @@ function renderStat(){
 }
 
 /* ---------- 공유(Firebase) 연동용 ---------- */
+// 계정의 아이 목록과 합치기. 이름이 같은 아이는 같은 아이로 보고 이 기기의 아이 id를 계정 것으로 바꿈
+function mergeKids(remote){
+  const res = { reload:false };
+  if (!remote || !Array.isArray(remote.list)) return res;
+  const gone = [...new Set([...(kids.gone || []), ...(remote.gone || [])])];
+  for (const rk of remote.list) {
+    if (!rk || !rk.id || gone.includes(rk.id)) continue;
+    let k = kids.list.find(x => x.id === rk.id);
+    if (!k && rk.name) {
+      k = kids.list.find(x => x.name === rk.name && x.id !== 'k0' && !remote.list.some(y => y.id === x.id));
+      if (k) { // 이 기기의 아이 id → 계정의 아이 id (저장 공간도 옮김)
+        for (const f of [dataKey, catKey]) { const v = localStorage.getItem(f(k.id)); if (v != null) { localStorage.setItem(f(rk.id), v); localStorage.removeItem(f(k.id)); } }
+        if (kids.cur === k.id) { kids.cur = rk.id; res.reload = true; }
+        k.id = rk.id;
+      }
+    }
+    if (!k) { kids.list.push({ ...rk }); continue; }
+    if ((+rk.t || 0) > (+k.t || 0)) { const id = k.id; Object.keys(k).forEach(x => delete k[x]); Object.assign(k, rk, { id }); }
+  }
+  kids.gone = gone;
+  kids.list = kids.list.filter(k => !gone.includes(k.id) || k.id === kids.cur);
+  if (!kids.list.length) kids.list = [{ id:'k0', name:'' }];
+  if (!kids.list.some(k => k.id === kids.cur)) { kids.cur = kids.list[0].id; res.reload = true; }
+  saveKids(false);
+  if (!res.reload) { renderKidBars(); renderKidEdit(); }
+  return res;
+}
 window.App = {
+  mergeKids, kidsForSync,
+  saveKidDb(id, d){ if (id === kids.cur) { db = d; persist(); } else try { localStorage.setItem(dataKey(id), JSON.stringify(d)); } catch {} },
+  allKids(){ return kids.list.map(k => ({ id: k.id, name: showKids() ? k.name || '' : '', db: readKid(k.id).db })); },
   get db(){ return db; }, get cats(){ return cats; }, get kidId(){ return kids.cur; }, get kidName(){ return showKids() ? curKid().name || '' : ''; },
   setCats(list){ if (!Array.isArray(list) || !list.length) return; cats = list; saveCats(false); dirty = false; this.refresh(); if ((document.querySelector('.view.active')||{}).id === 'v-set') renderCatEdit(); }, catById, persist, toast, esc, fmtMin, ymd, pad, show, coverHtml, shortMin,
   refresh(){ const v = (document.querySelector('.view.active')||{}).id; renderStat(); if (v === 'v-home') renderHome(); if (v === 'v-books') renderShelf(); }
@@ -1107,7 +1139,7 @@ function renderThemes(){
 }
 $('#themePick').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  themeId = b.dataset.theme; curKid().theme = themeId; saveKids();
+  themeId = b.dataset.theme; curKid().theme = themeId; curKid().t = Date.now(); saveKids();
   applyTheme(); renderThemes();
 });
 
@@ -1125,7 +1157,7 @@ document.addEventListener('click', e => {
   switchKid(b.dataset.kid);
 });
 function switchKid(id){
-  kids.cur = id; saveKids();
+  kids.cur = id; saveKids(false);
   sessionStorage.setItem(SP + 'booklog.view', (document.querySelector('.view.active')||{}).id || '');
   location.reload();
 }
@@ -1142,7 +1174,7 @@ $('#kidEdit').addEventListener('change', e => {
   const li = e.target.closest('li'), k = kids.list.find(x => x.id === li.dataset.kid), f = e.target.dataset.kf; if (!k) return;
   if (f === 'name') k.name = e.target.value.trim();
   if (f === 'grade') { if (e.target.value === '') { delete k.gy; delete k.gi; } else { k.gy = schoolYearOf(new Date()); k.gi = +e.target.value; } }
-  saveKids(); renderKidBars();
+  k.t = Date.now(); saveKids(); renderKidBars();
 });
 $('#kidEdit').addEventListener('click', e => {
   const btn = e.target.closest('button'); if (!btn) return;
@@ -1152,12 +1184,12 @@ $('#kidEdit').addEventListener('click', e => {
     if (id === kids.cur) return toast('지금 보고 있는 아이는 지울 수 없어요. 다른 아이를 먼저 골라 주세요');
     if (kidDelArm !== id) { kidDelArm = id; toast(`한 번 더 누르면 "${k.name || '이름 없음'}"의 기록이 모두 지워져요`); setTimeout(() => kidDelArm = '', 3000); return; }
     try { localStorage.removeItem(dataKey(id)); localStorage.removeItem(catKey(id)); } catch {}
-    kids.list = kids.list.filter(x => x.id !== id); kidDelArm = ''; saveKids(); renderKidEdit(); renderKidBars(); toast('지웠어요');
+    kids.list = kids.list.filter(x => x.id !== id); (kids.gone ||= []).push(id); kidDelArm = ''; saveKids(); renderKidEdit(); renderKidBars(); toast('지웠어요');
   }
 });
 $('#kidAdd').onclick = () => {
   const id = 'k' + Date.now().toString(36);
-  kids.list.push({ id, name: '', theme: KID_THEMES[kids.list.length % KID_THEMES.length] });
+  kids.list.push({ id, name: '', theme: KID_THEMES[kids.list.length % KID_THEMES.length], t: Date.now() });
   try { localStorage.setItem(catKey(id), JSON.stringify(cats)); } catch {} // 기록 항목은 지금 아이 것을 복사해서 시작
   saveKids(); renderKidEdit(); renderKidBars();
   const inp = $$('#kidEdit input'); inp[inp.length - 1].focus();

@@ -7,7 +7,7 @@ const cfg = window.FIREBASE_CONFIG;
 
 const state = { user:null, profile:null, group:null, members:{}, records:[], ready:false };
 let fb = null, auth = null, fs = null, pendingName = '';
-let unsubOwn = null, unsubMembers = null, unsubMonth = null;
+let unsubOwn = null, unsubMembers = null, unsubMonth = null, unsubMine = null;
 const now = new Date();
 let tY = now.getFullYear(), tM = now.getMonth(), tSel = ymd(now), tWho = '';
 
@@ -26,9 +26,9 @@ const ERR = {
 const errMsg = e => ERR[e && e.code] || (e && e.message) || String(e);
 
 /* ---------- 기록 변환 ---------- */
-function toRemote(rec){
-  const db = A.db, out = {};
-  for (const k of ['id','type','date','minutes','memo','created','isbn','p1','p2','subject','cat','catName','books'])
+function toRemote(rec, kid = A.kidId, kidName = A.kidName, books = A.db.books){
+  const db = { books }, out = {};
+  for (const k of ['id','type','date','minutes','skip','memo','created','isbn','p1','p2','subject','cat','catName','books'])
     if (rec[k] !== undefined && rec[k] !== null) out[k] = rec[k];
   out.minutes = Math.round(+out.minutes || 0);
   if (rec.type === 'book' && rec.isbn) {
@@ -36,70 +36,120 @@ function toRemote(rec){
     out.book = { title:b.title||'', authors:b.authors||'', publisher:b.publisher||'', cover:b.cover||'', pubDate:b.pubDate||'' };
   }
   if (Array.isArray(rec.books)) out.books = rec.books.map(x => { const b = db.books[x.isbn] || {};
-    return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', done:!!x.done, score:+x.score||0, title:b.title||'', authors:b.authors||'', cover:b.cover||'' }; });
+    return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', done:!!x.done, score:+x.score||0, title:b.title||'', authors:b.authors||'', cover:b.cover||'', video:!!b.video }; });
   out.uid = state.user.uid;
   out.name = state.profile && state.profile.name || '';
-  out.kid = A.kidId || 'k0'; out.kidName = A.kidName || '';
+  out.kid = kid || 'k0'; out.kidName = kidName || '';
   out.upd = +rec.updated || 0;
   out.updated = fb.serverTimestamp();
   return out;
 }
 const recRef = id => fb.doc(fs, 'groups', state.group.id, 'records', id);
+// 내 계정 저장소: 같은 계정으로 로그인한 기기(PC·휴대폰)끼리 기록을 자동으로 맞춤. 그룹과 상관없이 동작
+const myRef = id => fb.doc(fs, 'users', state.user.uid, 'records', id);
+// 서버 기록 → 앱 기록
+function fromRemote(r, db){
+  const { uid, name, book, updated, kid, kidName, upd, ...rec } = r;
+  rec.updated = +upd || 0; rec.synced = state.user.uid;
+  if (!rec.skip) delete rec.skip;
+  if (book && rec.isbn && !db.books[rec.isbn]) db.books[rec.isbn] = { isbn:rec.isbn, ...book };
+  if (Array.isArray(rec.books)) {
+    for (const x of rec.books) if (x.isbn && !db.books[x.isbn]) db.books[x.isbn] = Object.assign({ isbn:x.isbn, title:x.title, authors:x.authors, cover:x.cover }, x.video ? { video:true } : {});
+    rec.books = rec.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}));
+  }
+  return rec;
+}
 
 /* ---------- 앱 → 클라우드 ---------- */
 const Cloud = window.Cloud = {
   put(rec){
-    if (!state.group) return;
-    fb.setDoc(recRef(rec.id), toRemote(rec)).catch(e => toast('공유 저장 실패: ' + errMsg(e)));
+    if (!state.user) return;
+    const d = toRemote(rec);
+    fb.setDoc(myRef(rec.id), d).catch(e => toast('기기 맞추기 저장 실패: ' + errMsg(e)));
+    if (state.group) fb.setDoc(recRef(rec.id), d).catch(e => toast('공유 저장 실패: ' + errMsg(e)));
   },
   remove(id){
-    if (!state.group) return;
-    fb.deleteDoc(recRef(id)).catch(e => toast('공유 삭제 실패: ' + errMsg(e)));
+    if (!state.user) return;
+    fb.deleteDoc(myRef(id)).catch(e => console.warn('del', e));
+    if (state.group) fb.deleteDoc(recRef(id)).catch(e => toast('공유 삭제 실패: ' + errMsg(e)));
   },
+  // 그룹에 모든 아이의 기록을 올림
   async uploadAll(){
     if (!state.group) return 0;
-    const recs = A.db.records; let n = 0;
-    for (let i = 0; i < recs.length; i += 400) {
+    const items = [];
+    for (const k of A.allKids()) for (const r of k.db.records) items.push(toRemote(r, k.id, k.name, k.db.books));
+    let n = 0;
+    for (let i = 0; i < items.length; i += 400) {
       const batch = fb.writeBatch(fs);
-      for (const r of recs.slice(i, i+400)) { batch.set(recRef(r.id), toRemote(r)); n++; }
+      for (const d of items.slice(i, i+400)) { batch.set(recRef(d.id), d); n++; }
       await batch.commit();
     }
     return n;
   },
   saveCats(list){
     if (!state.user) return;
-    fb.setDoc(fb.doc(fs, 'users', state.user.uid), { cats: list }, { merge:true }).catch(e => console.warn('cats', e));
+    fb.setDoc(fb.doc(fs, 'users', state.user.uid), { catsBy: { [A.kidId || 'k0']: list } }, { merge:true }).catch(e => console.warn('cats', e));
+  },
+  saveKids(k){
+    if (!state.user) return;
+    fb.setDoc(fb.doc(fs, 'users', state.user.uid), { kids: k }, { merge:true }).catch(e => console.warn('kids', e));
   },
   onShow(v){ if (v === 'team') renderTeam(); if (v === 'set') renderAcct(); }
 };
 
 /* ---------- 클라우드 → 앱 (다른 기기에서 쓴 내 기록 합치기) ---------- */
-function watchOwn(){
-  if (unsubOwn) unsubOwn();
-  const q = fb.query(fb.collection(fs, 'groups', state.group.id, 'records'), fb.where('uid', '==', state.user.uid));
-  unsubOwn = fb.onSnapshot(q, snap => {
-    const db = A.db; let changed = false;
+// 지금 보고 있는 아이의 기록만 구독. 같은 날·같은 항목은 한 칸이라 더 최근에 고친 쪽을 남김
+function watchMine(){
+  if (unsubMine) unsubMine();
+  const uid = state.user.uid, kid = A.kidId || 'k0';
+  let firstServer = true;
+  const q = fb.query(fb.collection(fs, 'users', uid, 'records'), fb.where('kid', '==', kid));
+  unsubMine = fb.onSnapshot(q, snap => {
+    const db = A.db, del = db.deleted || {}, slot = r => r.date + '|' + r.cat, t = r => +r.updated || +r.created || 0;
+    let changed = false;
     const remote = new Map();
-    snap.forEach(d => remote.set(d.id, d.data()));
-    for (const [id, r] of [...remote]) if ((r.kid || 'k0') !== (A.kidId || 'k0')) remote.delete(id); // 다른 아이 기록은 건너뜀
-    for (const [id, r] of remote) {
+    snap.forEach(d => remote.set(d.id, fromRemote(d.data(), db)));
+    for (const [id, rec] of remote) {
+      if (del[id] && del[id] >= t(rec)) { fb.deleteDoc(myRef(id)).catch(()=>{}); remote.delete(id); continue; } // 이 기기에서 지운 것
       const i = db.records.findIndex(x => x.id === id);
-      const { uid, name, book, updated, kid, kidName, upd, ...rec } = r; rec.synced = true; if (upd) rec.updated = upd;
-      if (book && rec.isbn && !db.books[rec.isbn]) db.books[rec.isbn] = { isbn:rec.isbn, ...book };
-      if (Array.isArray(rec.books)) { for (const x of rec.books) if (x.isbn && !db.books[x.isbn]) db.books[x.isbn] = { isbn:x.isbn, title:x.title, authors:x.authors, cover:x.cover }; rec.books = rec.books.map(x => ({ isbn:x.isbn, p1:x.p1, p2:x.p2 })); }
-      if (i < 0) { db.records.push(rec); changed = true; }
-      else if (!db.records[i].synced || JSON.stringify({...db.records[i], synced:true}) !== JSON.stringify(rec)) {
-        if (!snap.metadata.hasPendingWrites) { db.records[i] = rec; changed = true; }
+      if (i < 0) {
+        const j = db.records.findIndex(x => slot(x) === slot(rec));
+        if (j < 0) { db.records.push(rec); changed = true; continue; }
+        const loc = db.records[j];
+        if (t(loc) > t(rec)) { fb.deleteDoc(myRef(id)).catch(()=>{}); remote.delete(id); continue; } // 이 기기 것이 더 최근
+        db.records[j] = rec; changed = true;
+        if (loc.synced === uid) fb.deleteDoc(myRef(loc.id)).catch(()=>{});
+        continue;
       }
+      const loc = db.records[i];
+      if (t(rec) > t(loc)) { db.records[i] = rec; changed = true; }
+      else if (t(rec) < t(loc)) { if (!snap.metadata.hasPendingWrites) Cloud.put(loc); }
+      else if (loc.synced !== uid) { loc.synced = uid; changed = true; }
     }
-    // 서버 기준으로 확인된 상태에서, 예전에 동기화됐는데 서버에 없으면 다른 기기에서 지운 것
     if (!snap.metadata.fromCache) {
+      // 예전에 맞췄는데 서버에 없으면 다른 기기에서 지운 것
       const before = db.records.length;
-      db.records = db.records.filter(r => !r.synced || remote.has(r.id));
+      db.records = db.records.filter(r => r.synced !== uid || remote.has(r.id));
       if (db.records.length !== before) changed = true;
+      // 처음 연결할 때: 이 기기에만 있는 기록을 올림
+      if (firstServer) { firstServer = false; for (const r of db.records) if (r.synced !== uid && !remote.has(r.id)) Cloud.put(r); }
     }
     if (changed) { A.persist(); A.refresh(); }
-  }, e => console.warn('own', e));
+  }, e => console.warn('mine', e));
+}
+
+// 지금 보고 있지 않은 아이들의 기록 중 아직 올리지 않은 것을 올림 (그 아이 화면을 열면 서로 맞춰짐)
+function pushOtherKids(){
+  const uid = state.user.uid, cur = A.kidId || 'k0';
+  for (const k of A.allKids()) {
+    if (k.id === cur) continue;
+    let n = 0;
+    for (const r of k.db.records) if (r.synced !== uid) {
+      fb.setDoc(myRef(r.id), toRemote(r, k.id, k.name, k.db.books)).catch(e => console.warn('push', e));
+      r.synced = uid; n++;
+    }
+    if (n) A.saveKidDb(k.id, k.db);
+  }
 }
 
 /* ---------- 그룹 구독 ---------- */
@@ -122,7 +172,7 @@ function watchMonth(){
     renderTeam();
   }, e => { console.warn('month', e); $('#teamOff').textContent = '불러오기 실패: ' + errMsg(e); });
 }
-function stopAll(){ for (const u of [unsubOwn, unsubMembers, unsubMonth]) if (u) u(); unsubOwn = unsubMembers = unsubMonth = null; state.members = {}; state.records = []; }
+function stopAll(){ for (const u of [unsubOwn, unsubMembers, unsubMonth, unsubMine]) if (u) u(); unsubOwn = unsubMembers = unsubMonth = unsubMine = null; state.members = {}; state.records = []; }
 
 async function enterGroup(gid){
   const g = await fb.getDoc(fb.doc(fs, 'groups', gid));
@@ -131,7 +181,7 @@ async function enterGroup(gid){
   await fb.setDoc(fb.doc(fs, 'users', state.user.uid), { name: state.profile.name, group: gid }, { merge:true });
   state.profile.group = gid;
   state.group = { id: gid, ...g.data() };
-  watchOwn(); watchGroup();
+  watchGroup();
   const n = await Cloud.uploadAll();
   if (n) toast(`내 기록 ${n}건을 그룹에 올렸습니다`);
 }
@@ -148,7 +198,7 @@ function renderAcct(msg){
   if (!fb) { box.innerHTML = '<p class="hint">불러오는 중…</p>'; return; }
   if (!state.user) {
     box.innerHTML = `<div class="acct-box">
-      <p class="hint" style="margin-top:0">로그인하면 그룹 사람들과 기록을 함께 볼 수 있어요. 처음이면 닉네임까지 넣고 "가입하기"를 누르세요.</p>
+      <p class="hint" style="margin-top:0">로그인하면 같은 계정으로 로그인한 기기(PC·휴대폰)끼리 기록이 자동으로 맞춰지고, 그룹 사람들과 기록을 함께 볼 수도 있어요. 처음이면 닉네임까지 넣고 "가입하기"를 누르세요.</p>
       <label>이메일<input id="aEmail" type="email" autocomplete="username" inputmode="email"></label>
       <label>비밀번호 (6자 이상)<input id="aPw" type="password" autocomplete="current-password"></label>
       <label>닉네임 (가입할 때만)<input id="aName" maxlength="20" placeholder="그룹에 보일 이름"></label>
@@ -171,6 +221,7 @@ function renderAcct(msg){
   if (!state.group) {
     box.innerHTML = `<div class="acct-box">
       <div><b>${esc(name)}</b>님 · ${esc(state.user.email)}</div>
+      <div class="hint">✓ 이 계정으로 로그인한 기기끼리 기록이 자동으로 맞춰져요</div>
       <label>그룹 코드로 들어가기<input id="gCode" autocapitalize="characters" placeholder="받은 8자리 코드"></label>
       <div class="btns"><button class="primary" id="gJoin">들어가기</button></div>
       <label>또는 새 그룹 만들기<input id="gName" maxlength="30" placeholder="그룹 이름 (예: 우리 독서모임)"></label>
@@ -187,6 +238,7 @@ function renderAcct(msg){
   }
   box.innerHTML = `<div class="acct-box">
     <div><b>${esc(name)}</b>님 · ${esc(state.user.email)}</div>
+    <div class="hint">✓ 이 계정으로 로그인한 기기끼리 기록이 자동으로 맞춰져요</div>
     <div class="hint">그룹: ${esc(state.group.name || '')}</div>
     <div class="hint" style="margin-bottom:2px">초대 코드 (함께할 사람에게 알려 주세요)</div>
     <div class="code">${esc(state.group.id)}</div>
@@ -197,7 +249,7 @@ function renderAcct(msg){
   $('#gLeave').onclick = () => run(async () => {
     await fb.deleteDoc(fb.doc(fs, 'groups', state.group.id, 'members', state.user.uid));
     await fb.setDoc(fb.doc(fs, 'users', state.user.uid), { name, group: '' }, { merge:true });
-    stopAll(); state.group = null; state.profile.group = ''; renderAcct('그룹에서 나왔습니다. 내 기록은 이 기기에 그대로 있어요.'); renderTeam();
+    if (unsubMembers) unsubMembers(); if (unsubMonth) unsubMonth(); unsubMembers = unsubMonth = null; state.members = {}; state.records = []; state.group = null; state.profile.group = ''; renderAcct('그룹에서 나왔습니다. 내 기록은 이 기기에 그대로 있어요.'); renderTeam();
   });
   $('#aOut').onclick = () => fb.signOut(auth);
 }
@@ -285,12 +337,18 @@ async function boot(){
       try {
         const p = await fb.getDoc(fb.doc(fs, 'users', user.uid));
         state.profile = p.exists() ? p.data() : { name: pendingName || user.displayName || user.email.split('@')[0], group:'' };
-        // 항목(카테고리)은 사람마다 따로: 계정에 저장된 게 있으면 그걸 쓰고, 없으면 이 기기 것을 계정에 올림
-        if (Array.isArray(state.profile.cats) && state.profile.cats.length) A.setCats(state.profile.cats);
-        else Cloud.saveCats(A.cats);
+        // 아이 목록: 계정에 있는 것과 이 기기 것을 합침 (같은 이름이면 같은 아이)
+        const mk = A.mergeKids(state.profile.kids);
+        if (mk.reload) { location.reload(); return; }
+        Cloud.saveKids(A.kidsForSync());
+        // 항목(카테고리)은 아이마다: 계정에 저장된 게 있으면 그걸 쓰고, 없으면 이 기기 것을 계정에 올림
+        const kid = A.kidId || 'k0', by = state.profile.catsBy || {};
+        const cl = by[kid] || (kid === 'k0' ? state.profile.cats : null);
+        if (Array.isArray(cl) && cl.length) A.setCats(cl); else Cloud.saveCats(A.cats);
+        watchMine(); pushOtherKids();
         if (state.profile.group) {
           const g = await fb.getDoc(fb.doc(fs, 'groups', state.profile.group));
-          if (g.exists()) { state.group = { id: g.id, ...g.data() }; watchOwn(); watchGroup(); }
+          if (g.exists()) { state.group = { id: g.id, ...g.data() }; watchGroup(); }
         }
       } catch(e){ console.warn(e); toast('계정 정보를 불러오지 못했습니다: ' + errMsg(e)); }
     }
