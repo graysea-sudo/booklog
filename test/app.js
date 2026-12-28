@@ -479,9 +479,9 @@ function renderRows(){
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
           return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
           ${x.done || c.kind === 'video' ? '' : `<span class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</span>`}
+          ${arOn(c) ? `<span class="bk-ar" data-isbn="${esc(x.isbn)}"><span class="u">AR</span><input data-ar class="${b.arShared ? 'shared' : ''}" inputmode="decimal" maxlength="4" value="${esc(b.ar || '')}" placeholder="-" aria-label="AR"></span>` : ''}
           ${c.kind === 'video' ? '' : `<button class="done${x.done ? ' on' : ''}" data-act="done" aria-pressed="${!!x.done}">완독</button>`}
-          <select class="score${+x.score ? ' on' : ''}" data-bf="score" aria-label="점수"><option value="">점수</option>${[5,4,3,2,1].map(n => `<option value="${n}"${+x.score === n ? ' selected' : ''}>${n}점</option>`).join('')}</select></div>
-          ${arOn(c) ? `<div class="bk-ar" data-bi="${bi}" data-isbn="${esc(x.isbn)}"><label>AR 지수<input data-ar inputmode="decimal" maxlength="4" value="${esc(b.ar || '')}" placeholder="예: 3.2"></label><span class="ar-from"${b.arShared ? '' : ' hidden'}>다른 사람이 적은 값</span></div>` : ''}`; }).join('')}
+          <select class="score${+x.score ? ' on' : ''}" data-bf="score" aria-label="점수"><option value="">점수</option>${[5,4,3,2,1].map(n => `<option value="${n}"${+x.score === n ? ' selected' : ''}>${n}점</option>`).join('')}</select></div>`; }).join('')}
       </div>` : ''}
       <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
@@ -500,7 +500,7 @@ $('#rows').addEventListener('input', e => {
     const el = e.target.closest('.cat'), x = rows[el.dataset.c].books[+e.target.closest('[data-bi]').dataset.bi], b = db.books[x.isbn]; if (!b) return;
     const v = e.target.value.replace(/[^0-9.]/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v;
     if (v) b.ar = v; else delete b.ar; b.arT = Date.now(); delete b.arShared; dirty = true;
-    const f = e.target.closest('.bk-ar').querySelector('.ar-from'); if (f) f.hidden = true;
+    e.target.classList.remove('shared');
     return;
   }
   const bf = e.target.dataset.bf; if (!bf) return;
@@ -530,7 +530,7 @@ function arFill(){
     window.Cloud.arGet(x.isbn).then(v => {
       if (!v || b.ar) return;
       b.ar = v; b.arShared = true; b.arT = Date.now(); persist();
-      for (const el of document.querySelectorAll(`.bk-ar[data-isbn="${CSS.escape(x.isbn)}"]`)) { el.querySelector('input').value = v; el.querySelector('.ar-from').hidden = false; }
+      for (const el of document.querySelectorAll(`.bk-ar[data-isbn="${CSS.escape(x.isbn)}"]`)) { const inp = el.querySelector('input'); inp.value = v; inp.classList.add('shared'); }
     }).catch(() => arAsked.delete(x.isbn));
   }
 }
