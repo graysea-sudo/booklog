@@ -39,6 +39,8 @@ function toRemote(rec){
     return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', done:!!x.done, score:+x.score||0, title:b.title||'', authors:b.authors||'', cover:b.cover||'' }; });
   out.uid = state.user.uid;
   out.name = state.profile && state.profile.name || '';
+  out.kid = A.kidId || 'k0'; out.kidName = A.kidName || '';
+  out.upd = +rec.updated || 0;
   out.updated = fb.serverTimestamp();
   return out;
 }
@@ -79,9 +81,10 @@ function watchOwn(){
     const db = A.db; let changed = false;
     const remote = new Map();
     snap.forEach(d => remote.set(d.id, d.data()));
+    for (const [id, r] of [...remote]) if ((r.kid || 'k0') !== (A.kidId || 'k0')) remote.delete(id); // 다른 아이 기록은 건너뜀
     for (const [id, r] of remote) {
       const i = db.records.findIndex(x => x.id === id);
-      const { uid, name, book, updated, ...rec } = r; rec.synced = true;
+      const { uid, name, book, updated, kid, kidName, upd, ...rec } = r; rec.synced = true; if (upd) rec.updated = upd;
       if (book && rec.isbn && !db.books[rec.isbn]) db.books[rec.isbn] = { isbn:rec.isbn, ...book };
       if (Array.isArray(rec.books)) { for (const x of rec.books) if (x.isbn && !db.books[x.isbn]) db.books[x.isbn] = { isbn:x.isbn, title:x.title, authors:x.authors, cover:x.cover }; rec.books = rec.books.map(x => ({ isbn:x.isbn, p1:x.p1, p2:x.p2 })); }
       if (i < 0) { db.records.push(rec); changed = true; }
@@ -217,17 +220,22 @@ function renderTeam(){
   }
   off.hidden = true; on.hidden = false;
   $('#tTitle').textContent = `${tY}년 ${tM+1}월`;
-  const nameOf = r => (state.members[r.uid] && state.members[r.uid].name) || r.name || '(알 수 없음)';
-  // 사람 선택
-  const people = Object.entries(state.members).map(([uid, m]) => [uid, m.name]).sort((a,b) => a[1].localeCompare(b[1]));
-  $('#tWho').innerHTML = `<option value="">모든 사람</option>` + people.map(([u,n]) => `<option value="${esc(u)}"${u===tWho?' selected':''}>${esc(n)}${u===state.user.uid?' (나)':''}</option>`).join('');
-  const recs = state.records.filter(r => !tWho || r.uid === tWho);
+  // 한 사람(계정)이 아이 여럿을 기록할 수 있어서, 순위·달력은 (계정, 아이) 단위
+  const who = r => r.uid + '|' + (r.kid || 'k0');
+  const parentOf = r => (state.members[r.uid] && state.members[r.uid].name) || r.name || '(알 수 없음)';
+  const nameOf = r => r.kidName || parentOf(r);
+  const mine = k => k.startsWith(state.user.uid + '|');
+  const live = state.records.filter(r => r.minutes > 0);
+  const people = [...new Map(live.map(r => [who(r), nameOf(r)])).entries()].sort((a,b) => a[1].localeCompare(b[1]));
+  if (tWho && !people.some(([k]) => k === tWho)) people.push([tWho, '(이번 달 기록 없음)']);
+  $('#tWho').innerHTML = `<option value="">모든 아이</option>` + people.map(([k,n]) => `<option value="${esc(k)}"${k===tWho?' selected':''}>${esc(n)}${mine(k)?' (우리 집)':''}</option>`).join('');
+  const recs = live.filter(r => !tWho || who(r) === tWho);
   // 순위
   const tot = {};
-  for (const r of state.records) { const t = tot[r.uid] ||= { m:0, days:new Set(), name:nameOf(r) }; t.m += r.minutes; t.days.add(r.date); }
+  for (const r of live) { const t = tot[who(r)] ||= { m:0, days:new Set(), name:nameOf(r) }; t.m += r.minutes; t.days.add(r.date); }
   const rank = Object.entries(tot).sort((a,b) => b[1].m - a[1].m), max = rank.length ? rank[0][1].m : 1;
   $('#tRank').innerHTML = !state.ready ? '<li class="empty" style="display:block;border:0;background:none">불러오는 중…</li>'
-    : rank.length ? rank.map(([u,t],i) => `<li><span class="no">${i+1}</span><span>${esc(t.name)}${u===state.user.uid?' (나)':''}</span><span class="v">${fmtMin(t.m)} · ${t.days.size}일</span><span class="bar"><i style="width:${Math.max(3, t.m/max*100)}%"></i></span></li>`).join('')
+    : rank.length ? rank.map(([u,t],i) => `<li><span class="no">${i+1}</span><span>${esc(t.name)}${mine(u)?' (우리 집)':''}</span><span class="v">${fmtMin(t.m)} · ${t.days.size}일</span><span class="bar"><i style="width:${Math.max(3, t.m/max*100)}%"></i></span></li>`).join('')
     : '<li class="empty" style="display:block;border:0;background:none">이번 달 기록이 아직 없습니다.</li>';
   // 달력
   const map = {}; for (const r of recs) (map[r.date] ||= []).push(r);
@@ -235,7 +243,7 @@ function renderTeam(){
   let html = '';
   for (let i = 0; i < cells; i++) {
     const d = new Date(tY, tM, 1 - sd + i), k = ymd(d), rs = map[k] || [], inM = d.getMonth() === tM;
-    const ppl = new Set(rs.map(r => r.uid)).size, m = rs.reduce((a,r)=>a+r.minutes,0);
+    const ppl = new Set(rs.map(who)).size, m = rs.reduce((a,r)=>a+r.minutes,0);
     html += `<div class="day${inM?'':' out'}${k===today?' today':''}${k===tSel?' sel':''}${d.getDay()===0?' sun':d.getDay()===6?' sat':''}" data-d="${k}"><span class="n">${d.getDate()}</span>
       ${inM && ppl ? (tWho ? `<span class="dots"><i style="background:var(--pink)"></i></span><span class="m">${A.shortMin(m)}</span>` : `<span class="cnt">${ppl}</span>`) : ''}</div>`;
   }

@@ -1095,7 +1095,7 @@ function renderStat(){
 
 /* ---------- 공유(Firebase) 연동용 ---------- */
 window.App = {
-  get db(){ return db; }, get cats(){ return cats; },
+  get db(){ return db; }, get cats(){ return cats; }, get kidId(){ return kids.cur; }, get kidName(){ return showKids() ? curKid().name || '' : ''; },
   setCats(list){ if (!Array.isArray(list) || !list.length) return; cats = list; saveCats(false); dirty = false; this.refresh(); if ((document.querySelector('.view.active')||{}).id === 'v-set') renderCatEdit(); }, catById, persist, toast, esc, fmtMin, ymd, pad, show, coverHtml, shortMin,
   refresh(){ const v = (document.querySelector('.view.active')||{}).id; renderStat(); if (v === 'v-home') renderHome(); if (v === 'v-books') renderShelf(); }
 };

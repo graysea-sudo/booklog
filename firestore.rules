@@ -3,6 +3,8 @@ rules_version = '2';
 // - 그룹 코드(문서 ID)를 아는 로그인 사용자만 그룹에 들어갈 수 있음 (그룹 목록 조회는 불가)
 // - 그룹 멤버만 그 그룹의 기록을 볼 수 있음
 // - 기록은 본인 것만 쓰고 고치고 지울 수 있음
+// - 한 계정이 아이 여럿을 기록: 기록마다 kid(아이 id), kidName(아이 이름)
+// - '안함' 기록은 0분
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -41,7 +43,9 @@ service cloud.firestore {
             && d.id == rid
             && d.type in ['book', 'study']
             && d.date is string && d.date.size() == 10
-            && d.minutes is int && d.minutes > 0 && d.minutes <= 1440
+            && d.minutes is int && d.minutes >= 0 && d.minutes <= 1440
+            && (!('kid' in d) || (d.kid is string && d.kid.size() <= 40))
+            && (!('kidName' in d) || (d.kidName is string && d.kidName.size() <= 30))
             && (!('memo' in d) || (d.memo is string && d.memo.size() <= 5000));
         }
         allow read: if isMember(g);
