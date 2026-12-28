@@ -19,7 +19,13 @@ const THEMES = {
 };
 const DARK = { bg:'#221a1c', soft:'#382c30', ink:'#f3e6e8', sub:'#b9a6aa', line:'#4a3a3e', accent:'#f2a2b5', accentSoft:'#5a3a44', sun:'#f29aa8', sat:'#9cb7e3', butter:'#6b5d2c' };
 const THKEY = (window.STORAGE_PREFIX || '') + 'booklog.theme';
-let themeId = 'sage'; try { themeId = localStorage.getItem(THKEY) || 'sage'; } catch {} if (!THEMES[themeId]) themeId = 'sage';
+// 화면 색은 아이마다: 아이에 정한 색이 없으면 순서대로 크림·세이지, 베이지·코랄, 하늘·블루, 분홍
+const KID_THEMES = ['sage', 'beige', 'sky', 'pink'];
+let themeId = 'sage';
+try { const k = JSON.parse(localStorage.getItem((window.STORAGE_PREFIX || '') + 'booklog.kids') || 'null');
+  if (k && Array.isArray(k.list) && k.list.length) { const i = Math.max(0, k.list.findIndex(x => x.id === k.cur)), kid = k.list[i];
+    themeId = kid.theme || KID_THEMES[i % KID_THEMES.length]; } } catch {}
+if (!THEMES[themeId]) themeId = 'sage';
 const theme = () => THEMES[themeId];
 function applyTheme(){
   const t = theme(), st = document.documentElement.style, ld = (l, d) => `light-dark(${l},${d})`;
@@ -986,7 +992,7 @@ function renderThemes(){
 }
 $('#themePick').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  themeId = b.dataset.theme; try { localStorage.setItem(THKEY, themeId); } catch {}
+  themeId = b.dataset.theme; curKid().theme = themeId; saveKids();
   applyTheme(); renderThemes();
 });
 
@@ -995,7 +1001,7 @@ function renderKidBars(){
   const on = showKids();
   $$('.kid-bar').forEach(bar => {
     bar.hidden = !on; if (!on) return;
-    bar.innerHTML = kids.list.map(k => `<button class="${k.id === kids.cur ? 'on' : ''}" data-kid="${esc(k.id)}">${esc(kidLabel(k))}</button>`).join('');
+    bar.innerHTML = kids.list.map((k, i) => `<button class="${k.id === kids.cur ? 'on' : ''}" data-kid="${esc(k.id)}"><i style="background:${THEMES[k.theme || KID_THEMES[i % KID_THEMES.length]].accent}"></i>${esc(kidLabel(k))}</button>`).join('');
   });
 }
 document.addEventListener('click', e => {
@@ -1036,7 +1042,7 @@ $('#kidEdit').addEventListener('click', e => {
 });
 $('#kidAdd').onclick = () => {
   const id = 'k' + Date.now().toString(36);
-  kids.list.push({ id, name: '' });
+  kids.list.push({ id, name: '', theme: KID_THEMES[kids.list.length % KID_THEMES.length] });
   try { localStorage.setItem(catKey(id), JSON.stringify(cats)); } catch {} // 기록 항목은 지금 아이 것을 복사해서 시작
   saveKids(); renderKidEdit(); renderKidBars();
   const inp = $$('#kidEdit input'); inp[inp.length - 1].focus();

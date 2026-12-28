@@ -311,3 +311,5 @@ html:has(#v-stats.active),body:has(#v-stats.active){background:light-dark(#f3f6f
 #v-set{--ink:light-dark(#3a3a3d,#ececee);--sub:light-dark(#8b8b90,#a8a8ad);--line:light-dark(#e3e3e6,#3e3e42);--card:light-dark(#fff,#2a2a2d);--soft:light-dark(#f7f7f8,#333336);
   --pink:light-dark(#6b6d72,#c4c4c8);--pink-soft:light-dark(#ececee,#3a3a3e);color:var(--ink)}
 html:has(#v-set.active),body:has(#v-set.active){background:light-dark(#f3f3f4,#1d1d1f)}
+.kid-bar button i{width:9px;height:9px;border-radius:50%;margin-right:6px;flex:none}
+.kid-bar button.on i{background:#fff!important}
