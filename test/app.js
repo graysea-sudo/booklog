@@ -354,14 +354,30 @@ async function videoFromTvmaze(q){
   const r = await fetch('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(q)); if (!r.ok) return [];
   return (await r.json()).slice(0, 10).map(({ show: s }) => ({ isbn: 'v-tm-' + s.id, title: s.name, authors: (s.network || s.webChannel || {}).name || '', publisher: 'TV', pubDate: s.premiered || '', cover: (s.image || {}).medium || '', video: true }));
 }
+// 한글 제목은 해외 서비스에서 잘 안 잡혀서, 한국어 위키백과로 영어 제목을 찾아 한 번 더 검색
+async function koToEnTitles(q){
+  const u = 'https://ko.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=6&prop=langlinks|pageimages&lllang=en&lllimit=1&piprop=thumbnail&pithumbsize=300&gsrsearch=' + encodeURIComponent(q);
+  const r = await fetch(u); if (!r.ok) return { en: [], pages: [] };
+  const pages = Object.values((await r.json()).query?.pages || {}).sort((x, y) => x.index - y.index);
+  const en = [...new Set(pages.map(p => ((p.langlinks || [])[0] || {})['*']).filter(Boolean).map(t => t.replace(/\s*\([^)]*\)\s*$/, '')))].slice(0, 3);
+  return { en, pages };
+}
 async function searchVideo(q){
   q = q.trim(); if (!q) { setMsg('영화나 시리즈 제목을 입력해 주세요', true); return; }
   $('#manualForm').hidden = true; setMsg('"'+q+'" 검색 중…');
   const ql = q.toLowerCase();
   const local = Object.values(db.books).filter(b => b.video && (b.title+' '+(b.authors||'')).toLowerCase().includes(ql)).map(b => ({...b, saved:true}));
   const [it, tm] = await Promise.all([videoFromItunes(q).catch(() => []), videoFromTvmaze(q).catch(() => [])]);
+  let more = [];
+  if (/[가-힣]/.test(q)) {
+    const ko = await koToEnTitles(q).catch(() => ({ en: [], pages: [] }));
+    const r2 = await Promise.all(ko.en.flatMap(t => [videoFromItunes(t).catch(() => []), videoFromTvmaze(t).catch(() => [])]));
+    more = r2.flat();
+    if (!it.length && !tm.length && !more.length) // 그래도 없으면 위키백과 문서 제목(한글)과 그림으로라도
+      more = ko.pages.map(p => ({ isbn: 'v-kw-' + p.pageid, title: p.title, authors: '', publisher: '', pubDate: '', cover: (p.thumbnail || {}).source || '', video: true }));
+  }
   const seen = new Set(local.map(b => b.isbn)), names = new Set();
-  results = [...local, ...it, ...tm].filter(b => { if (!b.title || (!b.saved && seen.has(b.isbn))) return false; const k = b.title.toLowerCase(); if (names.has(k)) return false; names.add(k); return true; });
+  results = [...local, ...it, ...tm, ...more].filter(b => { if (!b.title || (!b.saved && seen.has(b.isbn))) return false; const k = b.title.toLowerCase(); if (names.has(k)) return false; names.add(k); return true; });
   setMsg(results.length ? '골라 주세요' : '검색 결과가 없습니다. 직접 입력할 수 있어요.', !results.length);
   renderResults(q);
 }

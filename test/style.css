@@ -328,3 +328,8 @@ html:has(#v-set.active),body:has(#v-set.active){background:light-dark(#f3f3f4,#1
 .bk-line{min-height:34px}
 .bk-line .pages input,.bk-line .done,.bk-line .score{min-height:28px}
 .cat.need .time input{border-color:var(--danger);box-shadow:0 0 0 3px rgba(213,89,107,.18)}
+/* 시간 입력 줄 더 낮게 */
+.time{padding:5px 12px 0;row-gap:3px}
+.time input{padding:0 2px;min-height:28px;height:28px;line-height:28px}
+.time .u{font-size:13px}
+.quick button{min-height:28px;height:28px}
