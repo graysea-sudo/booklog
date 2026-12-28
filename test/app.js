@@ -9,6 +9,30 @@ const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`
 const fmtMin = m => { m = +m || 0; const h = Math.floor(m/60), r = m%60; return h ? (r ? `${h}시간 ${r}분` : `${h}시간`) : `${r}분`; };
 
 
+/* ---------- 화면 색(테마) ---------- */
+// 밝은 화면 색만 바꾸고, 어두운 화면(다크 모드) 색은 그대로 둠
+const THEMES = {
+  pink:  { name:'분홍',        bg:'#fdf3f1', soft:'#fff8f6', ink:'#4a3b3e', sub:'#9a8a8d', line:'#f3dfdc', accent:'#ef8fa6', accentSoft:'#fde3e9', sun:'#e7798a', sat:'#86a6d8', butter:'#fdf0b5', shadow:'rgba(239,143,166,.14)' },
+  sage:  { name:'크림·세이지', bg:'#f6f4ee', soft:'#fbfaf6', ink:'#3f4640', sub:'#878e88', line:'#e5e2d8', accent:'#7fa38a', accentSoft:'#e2ece4', sun:'#c9776b', sat:'#6f93b8', butter:'#f1e9cc', shadow:'rgba(90,110,95,.10)' },
+  sky:   { name:'하늘·블루',   bg:'#f2f5f9', soft:'#f8fafc', ink:'#34404d', sub:'#7d8a98', line:'#dfe6ee', accent:'#6b93bd', accentSoft:'#e2ebf5', sun:'#d2747f', sat:'#5f86c4', butter:'#e6eef8', shadow:'rgba(70,100,140,.10)' },
+  beige: { name:'베이지·코랄', bg:'#f8f3ec', soft:'#fcf9f5', ink:'#4a4038', sub:'#978c81', line:'#ebe2d6', accent:'#d19676', accentSoft:'#f5e5d9', sun:'#c96f62', sat:'#7b97bd', butter:'#f4eacb', shadow:'rgba(150,110,80,.10)' }
+};
+const DARK = { bg:'#221a1c', soft:'#382c30', ink:'#f3e6e8', sub:'#b9a6aa', line:'#4a3a3e', accent:'#f2a2b5', accentSoft:'#5a3a44', sun:'#f29aa8', sat:'#9cb7e3', butter:'#6b5d2c' };
+const THKEY = (window.STORAGE_PREFIX || '') + 'booklog.theme';
+let themeId = 'pink'; try { themeId = localStorage.getItem(THKEY) || 'pink'; } catch {} if (!THEMES[themeId]) themeId = 'pink';
+const theme = () => THEMES[themeId];
+function applyTheme(){
+  const t = theme(), st = document.documentElement.style, ld = (l, d) => `light-dark(${l},${d})`;
+  st.setProperty('--bg', ld(t.bg, DARK.bg)); st.setProperty('--soft', ld(t.soft, DARK.soft));
+  st.setProperty('--ink', ld(t.ink, DARK.ink)); st.setProperty('--sub', ld(t.sub, DARK.sub));
+  st.setProperty('--line', ld(t.line, DARK.line)); st.setProperty('--pink', ld(t.accent, DARK.accent));
+  st.setProperty('--pink-soft', ld(t.accentSoft, DARK.accentSoft)); st.setProperty('--sun', ld(t.sun, DARK.sun));
+  st.setProperty('--sat', ld(t.sat, DARK.sat)); st.setProperty('--butter', ld(t.butter, DARK.butter));
+  st.setProperty('--shadow', ld(t.shadow, 'rgba(0,0,0,.3)'));
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t.bg;
+}
+applyTheme();
+
 /* ---------- 저장소 ---------- */
 // 테스트 버전은 STORAGE_PREFIX로 실제 앱과 저장 공간을 분리
 const SP = window.STORAGE_PREFIX || '';
@@ -70,7 +94,7 @@ function show(v){
   if (v === 'home') renderHome();
   if (v === 'books') renderShelf();
   if (v === 'stats') renderSub();
-  if (v === 'set') { renderCatEdit(); renderKidEdit(); renderStat(); }
+  if (v === 'set') { renderCatEdit(); renderKidEdit(); renderThemes(); renderStat(); }
   if (window.Cloud) window.Cloud.onShow(v);
   window.scrollTo(0,0);
 }
@@ -541,7 +565,7 @@ function wrapLines(ctx, text, maxW){
 async function dayImage(date, noCovers){
   const t = dayData(date);
   const W = 1080, P = 48, FONT = '-apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-  const C = { pink:'#ef8fa6', soft:'#fde3e9', line:'#f0d3d8', ink:'#4a3b3e', sub:'#9a8a8d', bg:'#fdf3f1', white:'#ffffff', off:'#bcaeb1' };
+  const T = theme(), C = { pink:T.accent, soft:T.accentSoft, line:T.line, ink:T.ink, sub:T.sub, bg:T.bg, white:'#ffffff', off:'#bcaeb1', sun:T.sun };
   if (!noCovers) await Promise.all(t.items.flatMap(x => x.books).map(async k => { k.img = await loadImg(k.book.cover); }));
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
   const innerW = W - P*2, bodyX = P + 28, bodyW = innerW - 56;
@@ -614,7 +638,7 @@ async function dayImage(date, noCovers){
     // 합계
     card(P, y, innerW/2, 92, C.soft); card(P + innerW/2, y, innerW/2, 92, C.white);
     if (draw) { ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = C.ink; ctx.font = `bold 38px ${FONT}`; ctx.fillText('합계', P + 30, y + 48);
-      ctx.fillStyle = '#e7798a'; ctx.fillText(t.total, P + innerW/2 + 30, y + 48);
+      ctx.fillStyle = C.sun; ctx.fillText(t.total, P + innerW/2 + 30, y + 48);
       ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'right'; ctx.fillText('오늘의책장', W - P, y + 92 + 40); }
     y += 92 + 80;
     return y;
@@ -954,6 +978,17 @@ window.App = {
   setCats(list){ if (!Array.isArray(list) || !list.length) return; cats = list; saveCats(false); dirty = false; this.refresh(); if ((document.querySelector('.view.active')||{}).id === 'v-set') renderCatEdit(); }, catById, persist, toast, esc, fmtMin, ymd, pad, show, coverHtml, shortMin,
   refresh(){ const v = (document.querySelector('.view.active')||{}).id; renderStat(); if (v === 'v-home') renderHome(); if (v === 'v-books') renderShelf(); }
 };
+
+/* ---------- 설정 › 화면 색 ---------- */
+function renderThemes(){
+  $('#themePick').innerHTML = Object.entries(THEMES).map(([id, t]) => `<button class="${id === themeId ? 'on' : ''}" data-theme="${id}" style="background:${t.bg};color:${t.ink}">
+    <span class="dots"><i style="background:${t.accent}"></i><i style="background:${t.accentSoft}"></i><i style="background:${t.line}"></i></span>${t.name}</button>`).join('');
+}
+$('#themePick').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  themeId = b.dataset.theme; try { localStorage.setItem(THKEY, themeId); } catch {}
+  applyTheme(); renderThemes();
+});
 
 /* ---------- 아이 ---------- */
 function renderKidBars(){

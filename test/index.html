@@ -12,10 +12,10 @@
 <link rel="apple-touch-icon" href="icon-navy-180.png">
 <link rel="icon" href="icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=12281540">
+<link rel="stylesheet" href="style.css?v=12281600">
 </head>
 <body>
-<div class="test-banner">테스트 버전 12281540 · 실제 앱과 기록이 따로 저장돼요</div>
+<div class="test-banner">테스트 버전 12281600 · 실제 앱과 기록이 따로 저장돼요</div>
 <main>
   <!-- 오늘: 달력 + 입력 -->
   <section id="v-home" class="view active">
@@ -118,6 +118,10 @@
   <!-- 설정 -->
   <section id="v-set" class="view">
     <h1 class="page-title">설정</h1>
+    <h2>화면 색</h2>
+    <p class="hint">이 기기에서 보이는 앱 색이에요. 분석 화면은 따로 회청색이에요.</p>
+    <div class="theme-pick" id="themePick"></div>
+
     <h2>아이</h2>
     <p class="hint">아이마다 기록이 따로 저장돼요. 학년은 올해(3월~다음 해 2월) 학년을 고르면 해마다 자동으로 올라가요. 처음 있던 기록은 맨 위 아이의 기록이에요.</p>
     <ul class="kid-edit" id="kidEdit"></ul>
@@ -188,9 +192,9 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="zxing.min.js"></script>
-<script src="app-config.js?v=12281540"></script>
-<script src="app.js?v=12281540"></script>
-<script src="firebase-config.js?v=12281540"></script>
-<script type="module" src="cloud.js?v=12281540"></script>
+<script src="app-config.js?v=12281600"></script>
+<script src="app.js?v=12281600"></script>
+<script src="firebase-config.js?v=12281600"></script>
+<script type="module" src="cloud.js?v=12281600"></script>
 </body>
 </html>
