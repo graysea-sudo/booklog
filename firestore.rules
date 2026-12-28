@@ -1,49 +1,47 @@
 rules_version = '2';
 // 오늘의책장 Firestore 보안 규칙
-// - 그룹 코드(문서 ID)를 아는 로그인 사용자만 그룹에 들어갈 수 있음 (그룹 목록 조회는 불가)
-// - 내 기록(users/내uid/records)은 나만: 같은 계정 기기끼리 자동으로 맞춤
-// - 그룹 멤버만 그 그룹의 기록을 볼 수 있음
-// - 기록은 본인 것만 쓰고 고치고 지울 수 있음
-// - 한 계정이 아이 여럿을 기록: 기록마다 kid(아이 id), kidName(아이 이름)
-// - '안함' 기록은 0분
+// - accounts/{내uid}: 내 정보와 내 기록. 나만 읽고 씀 (같은 계정으로 로그인한 기기끼리 자동으로 맞춤)
+// - teams/{그룹코드}: 그룹 코드(문서 ID)를 아는 로그인 사용자만 들어갈 수 있음 (그룹 목록 조회는 불가)
+//   그룹 멤버만 그 그룹의 기록을 볼 수 있고, 기록은 본인 것만 쓰고 고치고 지울 수 있음
+// - 테스트 버전은 testAccounts, testTeams 에 따로 저장 (실제 기록과 섞이지 않게)
+// - 한 계정이 아이 여럿을 기록: 기록마다 kid(아이 id), kidName(아이 이름). '안함' 기록은 0분
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isMember(g) {
-      return signedIn() && exists(/databases/$(database)/documents/groups/$(g)/members/$(request.auth.uid));
-    }
     function validName(n) { return n is string && n.size() > 0 && n.size() <= 30; }
 
-    match /users/{uid} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
-      // 내 기록 (같은 계정으로 로그인한 기기끼리 맞추기용). 본인만 읽고 씀
+    match /{col}/{uid} {
+      allow read, write: if col in ['accounts', 'testAccounts'] && signedIn() && request.auth.uid == uid;
+
       match /records/{rid} {
-        allow read, delete: if signedIn() && request.auth.uid == uid;
-        allow create, update: if signedIn() && request.auth.uid == uid
+        allow read, delete: if col in ['accounts', 'testAccounts'] && signedIn() && request.auth.uid == uid;
+        allow create, update: if col in ['accounts', 'testAccounts'] && signedIn() && request.auth.uid == uid
           && request.resource.data.id == rid
           && request.resource.data.date is string && request.resource.data.date.size() == 10
           && (!('memo' in request.resource.data) || request.resource.data.memo.size() <= 5000);
       }
     }
 
-    match /groups/{g} {
-      allow get: if signedIn();
-      allow list: if false;
-      allow create: if signedIn()
+    match /{tc}/{g} {
+      function isTeam() { return tc in ['teams', 'testTeams']; }
+      function isMember() {
+        return signedIn() && exists(/databases/$(database)/documents/$(tc)/$(g)/members/$(request.auth.uid));
+      }
+      allow get: if isTeam() && signedIn();
+      allow create: if isTeam() && signedIn()
         && g.size() >= 8 && g.size() <= 20
         && request.resource.data.createdBy == request.auth.uid
         && validName(request.resource.data.name);
-      allow update: if signedIn() && resource.data.createdBy == request.auth.uid
+      allow update: if isTeam() && signedIn() && resource.data.createdBy == request.auth.uid
         && request.resource.data.createdBy == resource.data.createdBy
         && validName(request.resource.data.name);
-      allow delete: if false;
 
       match /members/{uid} {
-        allow read: if isMember(g);
-        allow create, update: if signedIn() && request.auth.uid == uid
-          && exists(/databases/$(database)/documents/groups/$(g))
+        allow read: if isTeam() && isMember();
+        allow create, update: if isTeam() && signedIn() && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/$(tc)/$(g))
           && validName(request.resource.data.name);
-        allow delete: if signedIn() && request.auth.uid == uid;
+        allow delete: if isTeam() && signedIn() && request.auth.uid == uid;
       }
 
       match /records/{rid} {
@@ -57,10 +55,10 @@ service cloud.firestore {
             && (!('kidName' in d) || (d.kidName is string && d.kidName.size() <= 30))
             && (!('memo' in d) || (d.memo is string && d.memo.size() <= 5000));
         }
-        allow read: if isMember(g);
-        allow create: if isMember(g) && validRec(request.resource.data);
-        allow update: if isMember(g) && resource.data.uid == request.auth.uid && validRec(request.resource.data);
-        allow delete: if isMember(g) && resource.data.uid == request.auth.uid;
+        allow read: if isTeam() && isMember();
+        allow create: if isTeam() && isMember() && validRec(request.resource.data);
+        allow update: if isTeam() && isMember() && resource.data.uid == request.auth.uid && validRec(request.resource.data);
+        allow delete: if isTeam() && isMember() && resource.data.uid == request.auth.uid;
       }
     }
   }

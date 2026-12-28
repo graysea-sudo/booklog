@@ -1054,7 +1054,7 @@ function mergeKid(d, c, inD, inC){
   for (const r of d.records) if (!r.cat) { r.cat = r.type === 'study' ? 'study' : 'kbook'; }
   return { added, updated };
 }
-$('#exportBtn').onclick = async () => {
+if ($('#exportBtn')) $('#exportBtn').onclick = async () => {
   const data = {};
   for (const k of kids.list) data[k.id] = readKid(k.id);
   const json = JSON.stringify({ app:'booklog', v:2, exported: new Date().toISOString(), kids: kids.list, data }, null, 1);
@@ -1066,7 +1066,7 @@ $('#exportBtn').onclick = async () => {
   const el = document.createElement('a'); el.href = URL.createObjectURL(file); el.download = name; el.click();
   setTimeout(()=>URL.revokeObjectURL(el.href), 5000);
 };
-$('#importIn').onchange = async e => {
+if ($('#importIn')) $('#importIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   if (dirty) { $('#setMsg').textContent = '오늘 화면에서 먼저 "입력"을 눌러 저장해 주세요.'; return; }
   try {

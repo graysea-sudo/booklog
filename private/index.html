@@ -12,8 +12,9 @@
 <link rel="apple-touch-icon" href="../icon-navy-180.png">
 <link rel="icon" href="../icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="../style.css?v=12281800">
-<style>.tabs button[data-v="team"],#v-team,.no-team{display:none!important}.tabs{grid-template-columns:repeat(4,1fr)!important}</style>
+<link rel="stylesheet" href="../style.css?v=12282150">
+<script>window.NO_TEAM = true;</script>
+<style>.tabs button[data-v="team"],#v-team{display:none!important}.tabs{grid-template-columns:repeat(4,1fr)!important}</style>
 </head>
 <body>
 <main>
@@ -132,19 +133,14 @@
     <ul class="cat-edit" id="catEdit"></ul>
     <button id="catAdd">항목 추가</button>
 
-    <div class="no-team"><h2>함께 보기 계정</h2>
-    <div id="acct"></div></div>
+    <h2>계정 · 기기 맞추기</h2>
+    <div id="acct"></div>
 
     <h2>책 정보 조회</h2>
     <p class="hint">국내 도서는 카카오 책 검색으로 한글 정보를 가져옵니다. 보통은 비워 두면 되고, 따로 쓰고 싶은 카카오 REST API 키가 있을 때만 넣으세요.</p>
     <label>카카오 REST API 키<input id="kakaoKey" autocomplete="off" spellcheck="false"></label>
     <button id="saveKey">키 저장</button>
 
-    <h2>백업 · 다른 기기와 맞추기</h2>
-    <p class="hint">기록은 이 기기 안에만 저장돼요. <b>내보내기</b>는 모든 아이의 기록을 파일 하나로 만들어요. 다른 기기(PC·휴대폰)에서 그 파일을 <b>가져오기</b> 하면 지우지 않고 합쳐요. 같은 날·같은 항목이 양쪽에 있으면 더 최근에 고친 쪽이 남아요. 양쪽을 똑같이 맞추려면 A에서 내보내 B에서 가져온 뒤, B에서 다시 내보내 A에서 가져오세요.</p>
-    <div class="btn-row"><button id="exportBtn">내보내기 (모든 아이)</button>
-    <label class="btn">가져와서 합치기<input type="file" id="importIn" accept="application/json,.json" hidden></label></div>
-    <div id="setMsg" class="msg"></div>
     <p class="hint" id="stat"></p>
   </section>
 </main>
@@ -192,9 +188,9 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="../zxing.min.js"></script>
-<script src="../app-config.js?v=12281800"></script>
-<script src="../app.js?v=12281800"></script>
-<script src="../firebase-config.js?v=12281800"></script>
-<script type="module" src="../cloud.js?v=12281800"></script>
+<script src="../app-config.js?v=12282150"></script>
+<script src="../app.js?v=12282150"></script>
+<script src="../firebase-config.js?v=12282150"></script>
+<script type="module" src="../cloud.js?v=12282150"></script>
 </body>
 </html>
