@@ -397,7 +397,7 @@ const now = new Date();
 let viewY = now.getFullYear(), viewM = now.getMonth(), selDate = ymd(now);
 // 달력 접기: 접으면 고른 날이 있는 한 주만 보이고, ‹ › 는 한 주씩 이동
 const FOLDKEY = SP + 'booklog.calFold';
-let calFolded = localStorage.getItem(FOLDKEY) === '1';
+let calFolded = localStorage.getItem(FOLDKEY) !== '0'; // 처음에는 접힌 상태(한 주)
 const addDays = (k, n) => { const d = new Date(k + 'T00:00'); d.setDate(d.getDate() + n); return ymd(d); };
 function moveMonth(dm){ const d = new Date(viewY, viewM + dm, 1); viewY = d.getFullYear(); viewM = d.getMonth(); renderCal(); }
 $('#prevM').onclick = () => calFolded ? selectDate(addDays(selDate, -7)) : moveMonth(-1);

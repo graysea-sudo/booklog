@@ -353,3 +353,6 @@ html:has(#v-set.active),body:has(#v-set.active){background:light-dark(#f3f3f4,#1
 #homeCal .cal-foot{padding:4px 4px 0}
 #homeCal .cal-foot .link + .link{margin-left:12px}
 #homeCal.folded #prevY,#homeCal.folded #nextY{visibility:hidden}
+/* 입력 패널 위 띠(취소 · 날짜 · 입력) 낮게 */
+.panel-bar button{min-height:38px;padding:0 16px;font-size:15px}
+.panel-bar #pDate{font-size:16px}
