@@ -395,8 +395,17 @@ $('#isbnIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); sea
 /* ---------- 달력 ---------- */
 const now = new Date();
 let viewY = now.getFullYear(), viewM = now.getMonth(), selDate = ymd(now);
+// 달력 접기: 접으면 고른 날이 있는 한 주만 보이고, ‹ › 는 한 주씩 이동
+const FOLDKEY = SP + 'booklog.calFold';
+let calFolded = localStorage.getItem(FOLDKEY) === '1';
+const addDays = (k, n) => { const d = new Date(k + 'T00:00'); d.setDate(d.getDate() + n); return ymd(d); };
 function moveMonth(dm){ const d = new Date(viewY, viewM + dm, 1); viewY = d.getFullYear(); viewM = d.getMonth(); renderCal(); }
-$('#prevM').onclick = () => moveMonth(-1); $('#nextM').onclick = () => moveMonth(1);
+$('#prevM').onclick = () => calFolded ? selectDate(addDays(selDate, -7)) : moveMonth(-1);
+$('#nextM').onclick = () => calFolded ? selectDate(addDays(selDate, 7)) : moveMonth(1);
+$('#calFold').onclick = () => {
+  calFolded = !calFolded; try { localStorage.setItem(FOLDKEY, calFolded ? '1' : '0'); } catch {}
+  const d = new Date(selDate + 'T00:00'); viewY = d.getFullYear(); viewM = d.getMonth(); renderCal();
+};
 $('#prevY').onclick = () => moveMonth(-12); $('#nextY').onclick = () => moveMonth(12);
 $('#goToday').onclick = () => selectDate(ymd(new Date()));
 function selectDate(k){
@@ -416,8 +425,12 @@ function renderCal(){
   $('#calTitle').textContent = `${viewY}년 ${viewM+1}월`;
   const sd = new Date(viewY, viewM, 1).getDay(), cells = Math.ceil((sd + new Date(viewY, viewM+1, 0).getDate())/7)*7, today = ymd(new Date());
   let html = '', tot = 0, days = 0;
+  // 접었을 때 보여 줄 줄(주): 고른 날이 이 달에 있으면 그 주, 아니면 첫 주
+  const sIdx = Math.round((new Date(selDate + 'T00:00') - new Date(viewY, viewM, 1 - sd)) / 864e5);
+  const foldRow = sIdx >= 0 && sIdx < cells ? Math.floor(sIdx / 7) : 0;
   for (let i = 0; i < cells; i++) {
     const d = new Date(viewY, viewM, 1 - sd + i), k = ymd(d), recs = (map[k] || []).filter(r => r.minutes > 0), inM = d.getMonth() === viewM;
+    if (calFolded && Math.floor(i / 7) !== foldRow) { const t0 = recs.reduce((a,r)=>a+r.minutes,0); if (inM && t0) { tot += t0; days++; } continue; }
     const t = recs.reduce((a,r)=>a+r.minutes,0);
     if (inM && t) { tot += t; days++; }
     const colors = [...new Set(recs.map(r => catById(r.cat).color))].slice(0,4);
@@ -426,6 +439,9 @@ function renderCal(){
       ${t?`<span class="m">${shortMin(t)}</span>`:''}</div>`;
   }
   $('#calGrid').innerHTML = html;
+  $('#homeCal').classList.toggle('folded', calFolded);
+  $('#calFold').textContent = calFolded ? '펼치기 ▼' : '접기 ▲'; $('#calFold').setAttribute('aria-expanded', !calFolded);
+  $('#prevM').setAttribute('aria-label', calFolded ? '이전 주' : '이전 달'); $('#nextM').setAttribute('aria-label', calFolded ? '다음 주' : '다음 달');
   $$('#calGrid .day').forEach(el => el.onclick = () => selectDate(el.dataset.d));
   $('#calSum').textContent = days ? `이번 달 ${days}일 · ${fmtMin(tot)}` : '이번 달 기록이 아직 없어요';
 }
