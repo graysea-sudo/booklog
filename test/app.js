@@ -266,7 +266,7 @@ let sheetCb = null, results = [], pendingIsbn = '', sheetVideo = false;
 const isRealIsbn = k => /^97[89]\d{10}$/.test(k||'');
 function manualKey(){ return 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
 function setMsg(text, err){ const m = $('#lookupMsg'); m.textContent = text; m.classList.toggle('err', !!err); }
-function openSheet(title, cb, scan, video){
+function openSheet(title, cb, scan, video, catId){
   sheetCb = cb; pendingIsbn = ''; sheetVideo = !!video;
   $('#scanBtn').hidden = sheetVideo; $('#photoIn').closest('label').hidden = sheetVideo;
   $('#isbnIn').placeholder = sheetVideo ? '영화·시리즈 제목 (예: 페파 피그)' : '책 제목 또는 ISBN';
@@ -275,7 +275,27 @@ function openSheet(title, cb, scan, video){
   $('#sheetTitle').textContent = title + ' 고르기';
   $('#isbnIn').value = ''; $('#results').innerHTML = ''; $('#manualForm').hidden = true; setMsg('');
   $('#sheet').hidden = false;
-  if (scan) startScan();
+  if (scan) startScan(); else if (catId) showReading(catId);
+}
+// 이 항목에서 읽던(보던) 것 중 아직 완독하지 않은 것: 최근에 읽은 순, 지금 칸에 이미 넣은 건 빼고
+function showReading(catId){
+  const seen = new Map(), done = new Set(), inRow = new Set(((rows[catId] || {}).books || []).map(x => x.isbn));
+  for (const r of db.records) for (const x of recBooks(r)) {
+    if (x.done) done.add(x.isbn);
+    if (r.cat !== catId) continue;
+    const s = seen.get(x.isbn);
+    if (!s || r.date > s.date) seen.set(x.isbn, { date: r.date, p2: x.p2 || '' });
+  }
+  const list = [...seen.entries()].filter(([i]) => !done.has(i) && !inRow.has(i) && db.books[i])
+    .sort((a, b) => b[1].date.localeCompare(a[1].date)).slice(0, 10);
+  if (!list.length) return;
+  results = list.map(([i]) => db.books[i]);
+  const md = k => `${+k.slice(5,7)}/${+k.slice(8)}`;
+  $('#results').innerHTML = `<li class="r-head">${sheetVideo ? '이어서 보기' : '이어서 읽기'} <span>아직 완독하지 않은 ${sheetVideo ? '영상' : '책'}</span></li>`
+    + list.map(([i, s], n) => `<li data-i="${n}">${coverHtml(db.books[i])}
+    <div class="info"><div class="t">${esc(db.books[i].title)}</div>
+    <div class="s">지난번 ${md(s.date)}${s.p2 ? ` · ${esc(s.p2)}쪽까지` : ''}</div></div></li>`).join('');
+  $('#results').querySelectorAll('[data-i]').forEach(li => li.onclick = () => pickBook(results[+li.dataset.i]));
 }
 function closeSheet(){ $('#sheet').hidden = true; sheetCb = null; }
 $('#sheetClose').onclick = closeSheet;
@@ -569,7 +589,7 @@ $('#rows').addEventListener('click', e => {
     if (r.books.some(x => x.isbn === book.isbn)) toast(c.kind === 'video' ? '이미 추가한 영상이에요' : '이미 추가한 책이에요');
     else r.books.push({ isbn: book.isbn, p1: c.kind === 'video' ? '' : lastPage(book.isbn, selDate), p2: '' });
     renderRows();
-  }, act === 'scan', c.kind === 'video');
+  }, act === 'scan', c.kind === 'video', c.id);
   if (act === 'unbook') { r.books.splice(+btn.closest('[data-bi]').dataset.bi, 1); dirty = true; renderRows(); }
   if (act === 'done') { const x = r.books[+btn.closest('[data-bi]').dataset.bi]; x.done = !x.done; if (!x.done) delete x.done; dirty = true; renderRows(); }
 });

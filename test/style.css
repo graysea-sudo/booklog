@@ -357,3 +357,6 @@ html:has(#v-set.active),body:has(#v-set.active){background:light-dark(#f3f3f4,#1
 .panel-bar button{min-height:38px;padding:0 16px;font-size:15px}
 .panel-bar #pDate{font-size:16px}
 #homeCal{margin-bottom:14px}
+/* 책 고르기: 이어서 읽기 목록 */
+.results .r-head{display:block;border:0;background:none;padding:10px 2px 4px;font-size:14px;font-weight:700;color:var(--ink);cursor:default}
+.results .r-head span{font-size:12px;font-weight:400;color:var(--sub);margin-left:6px}
