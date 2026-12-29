@@ -12,14 +12,14 @@
 <link rel="apple-touch-icon" href="icon-navy-180.png">
 <link rel="icon" href="icon-navy-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=12282230">
+<link rel="stylesheet" href="style.css?v=12291335">
 </head>
 <body>
 <main>
   <!-- 오늘: 달력 + 입력 -->
   <section id="v-home" class="view active">
     <div class="kid-bar scroll" hidden></div>
-    <div class="cal-card">
+    <div class="cal-card" id="homeCal">
       <div class="cal-head">
         <button class="nav" id="prevY" aria-label="이전 해">«</button>
         <button class="nav" id="prevM" aria-label="이전 달">‹</button>
@@ -29,7 +29,7 @@
       </div>
       <div class="cal-grid wk"><span class="sun">SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span class="sat">SAT</span></div>
       <div class="cal-grid" id="calGrid"></div>
-      <div class="cal-foot"><span id="calSum"></span><button class="link" id="goToday">오늘로</button></div>
+      <div class="cal-foot"><span id="calSum"></span><span><button class="link" id="goToday">오늘로</button><button class="link" id="calFold" aria-expanded="true">접기 ▲</button></span></div>
     </div>
 
     <ul class="chips" id="chips" hidden></ul>
@@ -186,9 +186,9 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="zxing.min.js"></script>
-<script src="app-config.js?v=12282230"></script>
-<script src="app.js?v=12282230"></script>
-<script src="firebase-config.js?v=12282230"></script>
-<script type="module" src="cloud.js?v=12282230"></script>
+<script src="app-config.js?v=12291335"></script>
+<script src="app.js?v=12291335"></script>
+<script src="firebase-config.js?v=12291335"></script>
+<script type="module" src="cloud.js?v=12291335"></script>
 </body>
 </html>

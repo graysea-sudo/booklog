@@ -336,3 +336,22 @@ html:has(#v-set.active),body:has(#v-set.active){background:light-dark(#f3f3f4,#1
 .bk-ar{display:flex;align-items:center;gap:2px;flex:none;font-size:12px;color:var(--sub)}
 .bk-ar input{width:40px;margin:0;padding:3px 2px;min-height:28px;font-size:14px;text-align:center}
 .bk-ar input.shared{border-style:dashed;color:var(--sub)}
+
+/* 오늘 탭 달력: 조금 작게, 접으면 한 주만 */
+#homeCal{padding:8px 8px 6px;border-radius:18px}
+#homeCal .cal-head{margin-bottom:2px}
+#homeCal .cal-head .nav{width:34px;min-height:34px;font-size:20px}
+#homeCal .cal-title{font-size:17px}
+#homeCal .cal-grid.wk span{font-size:10px;padding:2px 0 3px}
+#homeCal .day{height:42px;border-radius:11px;padding-top:3px}
+#homeCal .day .n{width:24px;height:24px;font-size:13px}
+#homeCal .day .dots{margin-top:2px;height:5px}
+#homeCal .day .dots i{width:5px;height:5px}
+#homeCal .day .m{font-size:9px}
+#homeCal .cal-foot{padding:4px 4px 0}
+#homeCal .cal-foot .link + .link{margin-left:12px}
+#homeCal.folded #prevY,#homeCal.folded #nextY{visibility:hidden}
+/* 입력 패널 위 띠(취소 · 날짜 · 입력) 낮게 */
+.panel-bar button{min-height:38px;padding:0 16px;font-size:15px}
+.panel-bar #pDate{font-size:16px}
+#homeCal{margin-bottom:14px}
