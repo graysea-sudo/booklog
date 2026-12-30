@@ -581,7 +581,7 @@ function edHtml(m){
     return `<div>${h || '<br>'}</div>`;
   }).join('');
 }
-function edText(node){
+function edText(node, keepTail){
   let out = '';
   const nl = () => { if (out && !out.endsWith('\n')) out += '\n'; };
   const walk = n => {
@@ -597,7 +597,7 @@ function edText(node){
     }
   };
   walk(node);
-  return out.replace(/\n+$/, '');
+  return keepTail ? out : out.replace(/\n+$/, '');
 }
 // 내용 칸의 마지막 커서 위치(글자 수)를 항목별로 기억 → 책을 고르면 그 자리에 그림을 넣음
 const caretAt = {};
@@ -606,15 +606,18 @@ document.addEventListener('selectionchange', () => {
   const ed = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)?.closest('.memo-ed'); if (!ed) return;
   const rg = document.createRange(); rg.selectNodeContents(ed); rg.setEnd(sel.anchorNode, sel.anchorOffset);
   const box = document.createElement('div'); box.appendChild(rg.cloneContents());
-  caretAt[ed.closest('.cat').dataset.c] = edText(box).length;
+  // 커서가 빈 줄(엔터 바로 뒤)에 있으면 그 줄바꿈까지 셈
+  const n = edText(box, true).length;
+  caretAt[ed.closest('.cat').dataset.c] = n;
 });
 function insertBookToken(catId, r, isbn){
   const m = r.memo || '', tok = `[[b:${isbn}]]`;
-  let at = caretAt[catId]; if (at == null || at > m.length) at = m.length;
-  const before = m.slice(0, at), after = m.slice(at);
-  const pre = before && !before.endsWith('\n') ? '\n' : '', post = after.startsWith('\n') ? '' : '\n';
-  r.memo = before + pre + tok + post + after;
-  caretAt[catId] = (before + pre + tok + post).length;
+  let at = caretAt[catId]; if (at == null) at = m.length;
+  // 엔터만 치고 끝난 빈 줄은 저장 글자에 없으니 줄바꿈을 채워 줌
+  const before = at > m.length ? m + '\n'.repeat(Math.min(3, at - m.length)) : m.slice(0, at), after = m.slice(Math.min(at, m.length));
+  // 커서 자리에 그대로 붙임: 그림 옆에 커서가 있으면 다음 책은 옆에 나란히, 엔터를 치면 아랫줄
+  r.memo = before + tok + after;
+  caretAt[catId] = (before + tok).length;
 }
 function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자만 갱신
   const el = $(`.cat[data-c="${CSS.escape(id)}"]`); if (!el) return;
@@ -804,13 +807,18 @@ async function dayImage(date, noCovers){
     x.blocks = [];
     for (const line of String(x.memo || '').split('\n')) {
       let last = 0;
-      for (const tk of line.matchAll(BTOK)) { const tx = line.slice(last, tk.index).trim(); if (tx) x.blocks.push({ text: tx }); x.blocks.push({ book: db.books[tk[1]] || { title:'' } }); last = tk.index + tk[0].length; }
-      const tx = line.slice(last); if (tx.trim() || !x.blocks.length || x.blocks[x.blocks.length-1].text !== undefined) x.blocks.push({ text: tx.trim() });
+      // 한 줄에 그림이 여럿이면 나란히: 그림 앞 글 → 그림 줄 → 그림 뒤 글
+      const tks = [...line.matchAll(BTOK)];
+      if (!tks.length) { x.blocks.push({ text: line.trim() }); continue; }
+      const head = line.slice(0, tks[0].index).trim(), tail = line.replace(BTOK, ' ').slice(head.length).replace(/\s+/g, ' ').trim();
+      if (head) x.blocks.push({ text: head });
+      x.blocks.push({ row: tks.map(tk => ({ book: db.books[tk[1]] || { title:'' } })) });
+      if (tail) x.blocks.push({ text: tail });
     }
     while (x.blocks.length && x.blocks[x.blocks.length-1].text === '') x.blocks.pop();
     while (x.blocks.length && x.blocks[0].text === '') x.blocks.shift();
   }
-  if (!noCovers) await Promise.all([...t.items.flatMap(x => x.books), ...t.items.flatMap(x => x.blocks.filter(b => b.book))].map(async k => { k.img = await loadImg(k.book.cover); }));
+  if (!noCovers) await Promise.all([...t.items.flatMap(x => x.books), ...t.items.flatMap(x => x.blocks.filter(b => b.row).flatMap(b => b.row))].map(async k => { k.img = await loadImg(k.book.cover); }));
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
   const innerW = W - P*2, bodyX = P + 28, bodyW = innerW - 56;
   // 1차: 높이 계산, 2차: 그리기
@@ -847,8 +855,10 @@ async function dayImage(date, noCovers){
           return ls; });
         const linesH = lines.reduce((s, l) => s + l.length * 46 + 8, 0);
         ctx.font = `30px ${FONT}`;
-        const ml = x.blocks.flatMap(bk => bk.book ? [{ book: bk.book, img: bk.img }] : (bk.text ? wrapLines(ctx, bk.text, bodyW) : ['']));
-        const IMH = 210; // 내용 안 그림 높이
+        const IMH = 210, IMW = Math.round(IMH * 0.7), IGAP = 14, perIm = Math.max(1, Math.floor((bodyW + IGAP) / (IMW + IGAP))); // 내용 안 그림
+        const ml = x.blocks.flatMap(bk => {
+          if (!bk.row) return bk.text ? wrapLines(ctx, bk.text, bodyW) : [''];
+          const out = []; for (let i = 0; i < bk.row.length; i += perIm) out.push({ row: bk.row.slice(i, i + perIm) }); return out; });
         const memoH = ml.length ? ml.reduce((a, l) => a + (typeof l === 'string' ? 42 : IMH + 12), 0) + (x.books.length ? 14 : 0) : 0;
         const h = 28 + coversH + linesH + memoH + 22;
         card(P, top, innerW, h, C.white);
@@ -879,9 +889,11 @@ async function dayImage(date, noCovers){
           if (ml.length) { if (x.books.length) by += 14; ctx.font = `30px ${FONT}`;
             for (const l of ml) {
               if (typeof l === 'string') { ctx.fillStyle = x.textColor || C.ink; ctx.fillText(l, bodyX, by); by += 42; continue; }
-              const img = l.img, iw = Math.round(IMH * 0.7);
-              if (img) { const r = Math.min(iw / img.width, IMH / img.height); ctx.drawImage(img, bodyX, by, img.width*r, img.height*r); }
-              else { ctx.fillStyle = C.soft; ctx.fillRect(bodyX, by, iw, IMH); ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('책', bodyX + iw/2, by + IMH/2); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = `30px ${FONT}`; }
+              l.row.forEach((k, n) => {
+                const img = k.img, ix = bodyX + n * (IMW + IGAP);
+                if (img) { const r = Math.min(IMW / img.width, IMH / img.height); ctx.drawImage(img, ix, by + IMH - img.height*r, img.width*r, img.height*r); }
+                else { ctx.fillStyle = C.soft; ctx.fillRect(ix, by, IMW, IMH); ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('책', ix + IMW/2, by + IMH/2); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = `30px ${FONT}`; }
+              });
               by += IMH + 12;
             } }
         }
