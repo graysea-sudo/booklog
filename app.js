@@ -333,10 +333,10 @@ function openDetail(c, r, isbn, bi){
         if (ar && !arShared && window.Cloud && window.Cloud.arPut) window.Cloud.arPut(isbn, ar);
       }
       const item = Object.assign({ isbn, p1: x.p1 || '', p2: x.p2 || '' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {});
-      if (isNew) { r.books.push(item); if (!memoBooks(r.memo).includes(isbn)) insertBookToken(c.id, r, isbn); } else r.books[bi] = item;
+      if (isNew) { r.books.push(item); if (!memoBooks(r.pics).includes(isbn)) insertBookToken(c.id, r, isbn); } else r.books[bi] = item;
       r.skip = false; dirty = true; closeSheet(); renderRows();
     };
-    if ($('#bdDel')) $('#bdDel').onclick = () => { r.books.splice(bi, 1); r.memo = (r.memo || '').split(`[[b:${isbn}]]`).join('').replace(/\n{3,}/g, '\n\n'); dirty = true; closeSheet(); renderRows(); };
+    if ($('#bdDel')) $('#bdDel').onclick = () => { r.books.splice(bi, 1); r.pics = (r.pics || '').split(`[[b:${isbn}]]`).join('').replace(/\n{2,}/g, '\n').trim(); dirty = true; closeSheet(); renderRows(); };
   };
   draw();
   // AR이 비어 있으면 다른 사람이 적어 둔 값 찾기
@@ -529,7 +529,8 @@ function loadRows(){
     const rs = recsOf(selDate, c.id), r0 = rs[0] || {};
     const m = rs.reduce((a,r)=>a+r.minutes,0);
     const books = rs.flatMap(recBooks).map(x => ({...x}));
-    rows[c.id] = { h: m ? Math.floor(m/60) : '', m: m ? m%60 : '', memo: rs.map(r=>r.memo).filter(Boolean).join('\n'), books, skip: !!r0.skip, saved: rs.length > 0 };
+    const sp = splitMemo(rs.map(r=>r.memo).filter(Boolean).join('\n'));
+    rows[c.id] = { h: m ? Math.floor(m/60) : '', m: m ? m%60 : '', memo: sp.text, pics: sp.pics, books, skip: !!r0.skip, saved: rs.length > 0 };
   }
 }
 function rowMin(r){ return (+r.h||0)*60 + (+r.m||0); }
@@ -555,17 +556,29 @@ function renderRows(){
       <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
-      <div class="memo-ed" data-f="memo" contenteditable="true" role="textbox" aria-multiline="true"${tcStyle(c)} data-ph="${esc(c.name)} 내용을 입력해 주세요">${edHtml(r.memo)}</div>
+      ${r.pics ? `<div class="memo-ed pic-ed" data-f="pics" contenteditable="true" role="textbox" aria-label="책 그림 (엔터로 줄 바꾸기)">${edHtml(r.pics)}</div>` : ''}
       ${r.books.length ? `<div class="bk-list">
-        ${r.books.some(x => !memoBooks(r.memo).includes(x.isbn)) ? `<div class="bk-covers scroll">${r.books.map((x, bi) => memoBooks(r.memo).includes(x.isbn) ? '' : `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>` : ''}
+        ${r.books.some(x => !memoBooks(r.pics).includes(x.isbn)) ? `<div class="bk-covers scroll">${r.books.map((x, bi) => memoBooks(r.pics).includes(x.isbn) ? '' : `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>` : ''}
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
           const info = [pagesTxt(x), arOn(c) && b.ar ? 'AR ' + b.ar : '', +x.score ? x.score + '점' : ''].filter(Boolean);
           return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
           ${info.length ? `<span class="bi">${info.map(t => `<em>${esc(t)}</em>`).join('')}</span>` : ''}</div>`; }).join('')}
-      </div>` : ''}</div>`;
+      </div>` : ''}
+      <textarea data-f="memo" rows="3"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
   renderChips(); arFill();
 }
+// 저장 글자(memo) = 책 그림 줄(그림만 있는 줄) + 글. 글이 섞인 줄의 그림은 그림 줄로 옮기고 글은 그대로 둠
+function splitMemo(m){
+  const pics = [], text = [];
+  for (const line of String(m || '').split('\n')) {
+    const toks = line.match(BTOK) || [], rest = line.replace(BTOK, '');
+    if (toks.length) pics.push(toks.join(''));
+    if (!toks.length || rest.trim()) text.push(toks.length ? rest.trim() : line);
+  }
+  return { pics: pics.join('\n'), text: text.join('\n').replace(/^\n+|\n+$/g, '') };
+}
+const joinMemo = (pics, text) => [String(pics || '').trim(), String(text || '').trim()].filter(Boolean).join('\n');
 // 내용 칸 ↔ 저장 글자
 const NOCOVER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="70" height="100"><rect width="70" height="100" fill="#e6e2d8"/><text x="35" y="55" font-size="16" text-anchor="middle" fill="#8a8a8a">책</text></svg>');
 function edHtml(m){
@@ -609,7 +622,7 @@ document.addEventListener('selectionchange', () => {
 });
 // 기억한 자리에 표시 글자를 잠깐 넣어서 저장 글자에서 몇 번째인지 셈
 function caretOffset(catId){
-  const rg = caretRange[catId], ed = $(`.cat[data-c="${CSS.escape(catId)}"] .memo-ed`);
+  const rg = caretRange[catId], ed = $(`.cat[data-c="${CSS.escape(catId)}"] .pic-ed`);
   if (!rg || !ed || !ed.contains(rg.startContainer)) return null;
   const mk = document.createTextNode('\uE000');
   try { const r2 = rg.cloneRange(); r2.collapse(false); r2.insertNode(mk); } catch { return null; }
@@ -618,13 +631,13 @@ function caretOffset(catId){
   return i < 0 ? null : i;
 }
 function insertBookToken(catId, r, isbn){
-  const m = r.memo || '', tok = `[[b:${isbn}]]`;
+  const m = r.pics || '', tok = `[[b:${isbn}]]`;
   let at = caretAt[catId]; if (at == null) at = m.length;
   // 커서가 줄 끝(그림 뒤)에 있으면 같은 줄에 나란히 붙임
   // 엔터만 치고 끝난 빈 줄은 저장 글자에 없으니 줄바꿈을 채워 줌
   const before = at > m.length ? m + '\n'.repeat(Math.min(3, at - m.length)) : m.slice(0, at), after = m.slice(Math.min(at, m.length));
   // 커서 자리에 그대로 붙임: 그림 옆에 커서가 있으면 다음 책은 옆에 나란히, 엔터를 치면 아랫줄
-  r.memo = before + tok + after;
+  r.pics = before + tok + after;
   caretAt[catId] = (before + tok).length; delete caretRange[catId];
 }
 function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자만 갱신
@@ -694,14 +707,14 @@ $('#rows').addEventListener('click', e => {
     const bi = r.books.findIndex(x => x.isbn === book.isbn);
     openDetail(c, r, book.isbn, bi);
   }, act === 'scan', c.kind === 'video', c.id);
-  if (act === 'unbook') { const ub = r.books[+btn.closest('[data-bi]').dataset.bi]; if (ub) r.memo = (r.memo || '').split(`[[b:${ub.isbn}]]`).join(''); r.books.splice(+btn.closest('[data-bi]').dataset.bi, 1); dirty = true; renderRows(); }
+  if (act === 'unbook') { const ub = r.books[+btn.closest('[data-bi]').dataset.bi]; if (ub) r.pics = (r.pics || '').split(`[[b:${ub.isbn}]]`).join('').replace(/\n{2,}/g, '\n').trim(); r.books.splice(+btn.closest('[data-bi]').dataset.bi, 1); dirty = true; renderRows(); }
 });
 $('#pCancel').onclick = () => { loadRows(); renderRows(); toast('입력 전 상태로 되돌렸어요'); };
 $('#pSave').onclick = () => {
   // 책·영상이나 내용을 넣었는데 시간이 없으면 저장하지 않고 시간을 먼저 받기 ("안함"은 시간 입력한 것으로 봄)
   for (const c of cats) {
     const r = rows[c.id];
-    if (!rowMin(r) && !r.skip && (r.books.length || (r.memo || '').trim())) {
+    if (!rowMin(r) && !r.skip && (r.books.length || (r.memo || '').trim() || (r.pics || '').trim())) {
       toast(`${c.name} 시간을 입력해 주세요 (안 했으면 "안함")`);
       const el = $(`.cat[data-c="${CSS.escape(c.id)}"]`);
       if (el) { el.scrollIntoView({ behavior:'smooth', block:'center' }); el.classList.add('need'); setTimeout(() => el.classList.remove('need'), 1600); el.querySelector('[data-f=h]').focus({ preventScroll:true }); }
@@ -719,7 +732,7 @@ $('#pSave').onclick = () => {
     }
     const base = old[0] || { id: Date.now().toString(36) + Math.random().toString(36).slice(2,6), created: Date.now() };
     const rec = { id: base.id, created: base.created, date: selDate, cat: c.id, catName: c.name, type: c.kind === 'book' ? 'book' : 'study',
-      minutes: m, skip: !m && r.skip, memo: (r.memo||'').trim() };
+      minutes: m, skip: !m && r.skip, memo: joinMemo(r.pics, r.memo) };
     if ((c.kind === 'book' || c.kind === 'video') && r.books.length) {
       rec.books = r.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}));
       rec.isbn = rec.books[0].isbn; rec.p1 = rec.books[0].p1; rec.p2 = rec.books[0].p2; // 예전 버전과 호환
@@ -879,6 +892,13 @@ async function dayImage(date, noCovers){
             else { ctx.fillStyle = C.soft; ctx.fillRect(cx, cy, cw, chh); ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('책', cx + cw/2, cy + chh/2); ctx.textAlign = 'left'; }
           });
           by += coversH; ctx.textBaseline = 'top';
+          for (const l of ml) { if (typeof l === 'string') continue;
+            l.row.forEach((k, n) => {
+              const img = k.img, ix = bodyX + n * (IMW + IGAP);
+              if (img) { const r = Math.min(IMW / img.width, IMH / img.height); ctx.drawImage(img, ix, by + IMH - img.height*r, img.width*r, img.height*r); }
+              else { ctx.fillStyle = C.soft; ctx.fillRect(ix, by, IMW, IMH); ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('책', ix + IMW/2, by + IMH/2); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; }
+            });
+            by += IMH + 12; }
           x.books.forEach((k, n) => {
             ctx.font = `34px ${FONT}`;
             lines[n].forEach((l, li) => {
@@ -895,8 +915,8 @@ async function dayImage(date, noCovers){
             });
             by += 8;
           });
-          if (ml.length) { if (x.books.length) by += 14; ctx.font = `30px ${FONT}`;
-            for (const l of ml) {
+          if (ml.some(l => typeof l === 'string')) { if (x.books.length) by += 14; ctx.font = `30px ${FONT}`;
+            for (const l of ml) { if (typeof l !== 'string') continue;
               if (typeof l === 'string') { ctx.fillStyle = x.textColor || C.ink; ctx.fillText(l, bodyX, by); by += 42; continue; }
               l.row.forEach((k, n) => {
                 const img = k.img, ix = bodyX + n * (IMW + IGAP);
@@ -971,7 +991,7 @@ $('#rows').addEventListener('click', e => {
     const kind = $('.kind-seg .on').dataset.kind;
     const c = { id: 'c' + Date.now().toString(36), name, kind, color: addColor };
     cats.push(c); saveCats(); addOpen = false;
-    rows[c.id] = { h:'', m:'', memo:'', books:[], skip:false, saved:false };
+    rows[c.id] = { h:'', m:'', memo:'', pics:'', books:[], skip:false, saved:false };
     renderRows(); toast(`"${name}" 항목을 추가했어요`);
   }
 }, true);

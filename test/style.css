@@ -439,3 +439,6 @@ button.bk-line .bt{flex:none;white-space:normal;line-height:1.3}
 /* 내용 칸 그림: 편집 칸 안의 그냥 그림 */
 .memo-ed img.mb{display:inline-block;vertical-align:bottom;width:64px;height:92px;margin:4px 6px 4px 0;border-radius:6px;box-shadow:0 2px 6px var(--shadow);object-fit:cover}
 .memo-ed + .bk-list{margin-top:0}
+/* 책 그림 줄 + 책 목록 + 내용 입력칸(기본 3줄) */
+.pic-ed{min-height:0;padding:6px 14px 4px}
+.cat textarea{min-height:0;height:auto;padding:8px 14px 10px;line-height:1.5}
