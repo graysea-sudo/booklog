@@ -286,7 +286,9 @@ function showReading(catId){
     const s = seen.get(x.isbn);
     if (!s || r.date > s.date) seen.set(x.isbn, { date: r.date, p2: x.p2 || '' });
   }
-  const list = [...seen.entries()].filter(([i]) => !done.has(i) && !inRow.has(i) && db.books[i])
+  // 오늘 넣은 책은 오늘 기록 기준(완독 전이면 계속 보임)
+  for (const x of ((rows[catId] || {}).books || [])) { if (!seen.has(x.isbn) || seen.get(x.isbn).date < selDate) seen.set(x.isbn, { date: selDate, p2: x.p2 || '' }); if (x.done) done.add(x.isbn); else if (inRow.has(x.isbn)) done.delete(x.isbn); }
+  const list = [...seen.entries()].filter(([i]) => (!done.has(i) || inRow.has(i)) && db.books[i])
     .sort((a, b) => b[1].date.localeCompare(a[1].date)).slice(0, 10);
   if (!list.length) return;
   results = list.map(([i]) => db.books[i]);
@@ -294,7 +296,7 @@ function showReading(catId){
   $('#results').innerHTML = `<li class="r-head">${sheetVideo ? '이어서 보기' : '이어서 읽기'} <span>아직 완독하지 않은 ${sheetVideo ? '영상' : '책'}</span></li>`
     + list.map(([i, s], n) => `<li data-i="${n}">${coverHtml(db.books[i])}
     <div class="info"><div class="t">${esc(db.books[i].title)}</div>
-    <div class="s">지난번 ${md(s.date)}${s.p2 ? ` · ${esc(s.p2)}쪽까지` : ''}</div></div></li>`).join('');
+    <div class="s">${inRow.has(i) ? '<b class="today">오늘 넣음 · 누르면 고치기</b>' : `지난번 ${md(s.date)}${s.p2 ? ` · ${esc(s.p2)}쪽까지` : ''}`}</div></div></li>`).join('');
   $('#results').querySelectorAll('[data-i]').forEach(li => li.onclick = () => pickBook(results[+li.dataset.i]));
 }
 function closeSheet(){ $('#sheet').hidden = true; sheetCb = null; $('#sheet').classList.remove('detail'); $('#bookDetail').hidden = true; }
@@ -553,8 +555,8 @@ function renderRows(){
         <div class="bk-covers scroll">${r.books.map((x, bi) => `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
           const info = [pagesTxt(x), arOn(c) && b.ar ? 'AR ' + b.ar : '', +x.score ? x.score + '점' : ''].filter(Boolean);
-          return `<button class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}" data-act="bkedit"><span class="bt">${esc(b.title)}</span>
-          <span class="bi">${info.length ? info.map(t => `<em>${esc(t)}</em>`).join('') : `<em class="none">${c.kind === 'video' ? '점수 넣기' : '쪽수·점수 넣기'}</em>`}<i>›</i></span></button>`; }).join('')}
+          return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
+          ${info.length ? `<span class="bi">${info.map(t => `<em>${esc(t)}</em>`).join('')}</span>` : ''}</div>`; }).join('')}
       </div>` : ''}
       <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
@@ -624,10 +626,8 @@ $('#rows').addEventListener('click', e => {
   if (act === 'scan' || act === 'find') openSheet(c.name, book => {
     db.books[book.isbn] = book;
     const bi = r.books.findIndex(x => x.isbn === book.isbn);
-    if (bi >= 0) toast(c.kind === 'video' ? '이미 추가한 영상이에요. 고칠 수 있어요' : '이미 추가한 책이에요. 고칠 수 있어요');
     openDetail(c, r, book.isbn, bi);
   }, act === 'scan', c.kind === 'video', c.id);
-  if (act === 'bkedit') openDetail(c, r, r.books[+btn.dataset.bi].isbn, +btn.dataset.bi);
   if (act === 'unbook') { r.books.splice(+btn.closest('[data-bi]').dataset.bi, 1); dirty = true; renderRows(); }
 });
 $('#pCancel').onclick = () => { loadRows(); renderRows(); toast('입력 전 상태로 되돌렸어요'); };
