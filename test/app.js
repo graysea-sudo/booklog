@@ -555,18 +555,19 @@ function renderRows(){
       <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
+      <div class="memo-ed" data-f="memo" contenteditable="true" role="textbox" aria-multiline="true"${tcStyle(c)} data-ph="${esc(c.name)} 내용을 입력해 주세요">${edHtml(r.memo)}</div>
       ${r.books.length ? `<div class="bk-list">
         ${r.books.some(x => !memoBooks(r.memo).includes(x.isbn)) ? `<div class="bk-covers scroll">${r.books.map((x, bi) => memoBooks(r.memo).includes(x.isbn) ? '' : `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>` : ''}
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
           const info = [pagesTxt(x), arOn(c) && b.ar ? 'AR ' + b.ar : '', +x.score ? x.score + '점' : ''].filter(Boolean);
           return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
           ${info.length ? `<span class="bi">${info.map(t => `<em>${esc(t)}</em>`).join('')}</span>` : ''}</div>`; }).join('')}
-      </div>` : ''}
-      <div class="memo-ed" data-f="memo" contenteditable="true" role="textbox" aria-multiline="true"${tcStyle(c)} data-ph="${esc(c.name)} 내용을 입력해 주세요">${edHtml(r.memo)}</div></div>`;
+      </div>` : ''}</div>`;
   }).join('') + addCatHtml();
   renderChips(); arFill();
 }
 // 내용 칸 ↔ 저장 글자
+const NOCOVER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="70" height="100"><rect width="70" height="100" fill="#e6e2d8"/><text x="35" y="55" font-size="16" text-anchor="middle" fill="#8a8a8a">책</text></svg>');
 function edHtml(m){
   if (!m) return '';
   return String(m || '').split('\n').map(line => {
@@ -574,7 +575,7 @@ function edHtml(m){
     for (const t of line.matchAll(BTOK)) {
       h += esc(line.slice(last, t.index));
       const b = db.books[t[1]] || { title:'' };
-      h += `<span class="mb" data-isbn="${esc(t[1])}" contenteditable="false">${coverHtml(b)}</span>`;
+      h += `<img class="mb" data-isbn="${esc(t[1])}" src="${esc(b.cover || NOCOVER)}" alt="" referrerpolicy="no-referrer">`;
       last = t.index + t[0].length;
     }
     h += esc(line.slice(last));
@@ -586,7 +587,7 @@ function edText(node, keepTail){
   const nl = () => { if (out && !out.endsWith('\n')) out += '\n'; };
   const walk = n => {
     for (const k of n.childNodes) {
-      if (k.nodeType === 3) { out += k.nodeValue.replace(/\u00a0/g, ' '); continue; }
+      if (k.nodeType === 3) { out += k.nodeValue.replace(/\u00a0/g, ' ').replace(/\u200b/g, ''); continue; }
       if (k.nodeType !== 1) continue;
       if (k.dataset && k.dataset.isbn) { out += `[[b:${k.dataset.isbn}]]`; continue; }
       if (k.tagName === 'BR') { out += '\n'; continue; }
@@ -599,25 +600,32 @@ function edText(node, keepTail){
   walk(node);
   return keepTail ? out : out.replace(/\n+$/, '');
 }
-// 내용 칸의 마지막 커서 위치(글자 수)를 항목별로 기억 → 책을 고르면 그 자리에 그림을 넣음
-const caretAt = {};
+// 내용 칸의 마지막 커서 자리를 항목별로 기억 → 책을 고르면 그 자리에 그림을 넣음
+const caretAt = {}, caretRange = {};
 document.addEventListener('selectionchange', () => {
   const sel = getSelection(); if (!sel.rangeCount) return;
-  const ed = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)?.closest('.memo-ed'); if (!ed) return;
-  const rg = document.createRange(); rg.selectNodeContents(ed); rg.setEnd(sel.anchorNode, sel.anchorOffset);
-  const box = document.createElement('div'); box.appendChild(rg.cloneContents());
-  // 커서가 빈 줄(엔터 바로 뒤)에 있으면 그 줄바꿈까지 셈
-  const n = edText(box, true).length;
-  caretAt[ed.closest('.cat').dataset.c] = n;
+  const n = sel.anchorNode, ed = n && (n.nodeType === 1 ? n : n.parentElement)?.closest('.memo-ed'); if (!ed) return;
+  caretRange[ed.closest('.cat').dataset.c] = sel.getRangeAt(0).cloneRange();
 });
+// 기억한 자리에 표시 글자를 잠깐 넣어서 저장 글자에서 몇 번째인지 셈
+function caretOffset(catId){
+  const rg = caretRange[catId], ed = $(`.cat[data-c="${CSS.escape(catId)}"] .memo-ed`);
+  if (!rg || !ed || !ed.contains(rg.startContainer)) return null;
+  const mk = document.createTextNode('\uE000');
+  try { const r2 = rg.cloneRange(); r2.collapse(false); r2.insertNode(mk); } catch { return null; }
+  const t = edText(ed, true), i = t.indexOf('\uE000');
+  mk.remove(); ed.normalize();
+  return i < 0 ? null : i;
+}
 function insertBookToken(catId, r, isbn){
   const m = r.memo || '', tok = `[[b:${isbn}]]`;
   let at = caretAt[catId]; if (at == null) at = m.length;
+  // 커서가 줄 끝(그림 뒤)에 있으면 같은 줄에 나란히 붙임
   // 엔터만 치고 끝난 빈 줄은 저장 글자에 없으니 줄바꿈을 채워 줌
   const before = at > m.length ? m + '\n'.repeat(Math.min(3, at - m.length)) : m.slice(0, at), after = m.slice(Math.min(at, m.length));
   // 커서 자리에 그대로 붙임: 그림 옆에 커서가 있으면 다음 책은 옆에 나란히, 엔터를 치면 아랫줄
   r.memo = before + tok + after;
-  caretAt[catId] = (before + tok).length;
+  caretAt[catId] = (before + tok).length; delete caretRange[catId];
 }
 function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자만 갱신
   const el = $(`.cat[data-c="${CSS.escape(id)}"]`); if (!el) return;
@@ -680,6 +688,7 @@ $('#rows').addEventListener('click', e => {
     const d = dirty; saveCats(); dirty = d; renderRows(); renderCal(); return;
   }
   if (act === 'skip') { r.skip = !r.skip; if (r.skip) { r.h = ''; r.m = ''; el.querySelector('[data-f=h]').value = ''; el.querySelector('[data-f=m]').value = ''; } dirty = true; refreshRow(id); }
+  if (act === 'scan' || act === 'find') { const off = caretOffset(c.id); if (off != null) caretAt[c.id] = off; }
   if (act === 'scan' || act === 'find') openSheet(c.name, book => {
     db.books[book.isbn] = book;
     const bi = r.books.findIndex(x => x.isbn === book.isbn);
