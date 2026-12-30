@@ -266,7 +266,7 @@ let sheetCb = null, results = [], pendingIsbn = '', sheetVideo = false;
 const isRealIsbn = k => /^97[89]\d{10}$/.test(k||'');
 function manualKey(){ return 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
 function setMsg(text, err){ const m = $('#lookupMsg'); m.textContent = text; m.classList.toggle('err', !!err); }
-function openSheet(title, cb, scan, video){
+function openSheet(title, cb, scan, video, catId){
   sheetCb = cb; pendingIsbn = ''; sheetVideo = !!video;
   $('#scanBtn').hidden = sheetVideo; $('#photoIn').closest('label').hidden = sheetVideo;
   $('#isbnIn').placeholder = sheetVideo ? '영화·시리즈 제목 (예: 페파 피그)' : '책 제목 또는 ISBN';
@@ -275,9 +275,68 @@ function openSheet(title, cb, scan, video){
   $('#sheetTitle').textContent = title + ' 고르기';
   $('#isbnIn').value = ''; $('#results').innerHTML = ''; $('#manualForm').hidden = true; setMsg('');
   $('#sheet').hidden = false;
-  if (scan) startScan();
+  if (scan) startScan(); else if (catId) showReading(catId);
 }
-function closeSheet(){ $('#sheet').hidden = true; sheetCb = null; }
+// 이 항목에서 읽던(보던) 것 중 아직 완독하지 않은 것: 최근에 읽은 순, 지금 칸에 이미 넣은 건 빼고
+function showReading(catId){
+  const seen = new Map(), done = new Set(), inRow = new Set(((rows[catId] || {}).books || []).map(x => x.isbn));
+  for (const r of db.records) for (const x of recBooks(r)) {
+    if (x.done) done.add(x.isbn);
+    if (r.cat !== catId) continue;
+    const s = seen.get(x.isbn);
+    if (!s || r.date > s.date) seen.set(x.isbn, { date: r.date, p2: x.p2 || '' });
+  }
+  const list = [...seen.entries()].filter(([i]) => !done.has(i) && !inRow.has(i) && db.books[i])
+    .sort((a, b) => b[1].date.localeCompare(a[1].date)).slice(0, 10);
+  if (!list.length) return;
+  results = list.map(([i]) => db.books[i]);
+  const md = k => `${+k.slice(5,7)}/${+k.slice(8)}`;
+  $('#results').innerHTML = `<li class="r-head">${sheetVideo ? '이어서 보기' : '이어서 읽기'} <span>아직 완독하지 않은 ${sheetVideo ? '영상' : '책'}</span></li>`
+    + list.map(([i, s], n) => `<li data-i="${n}">${coverHtml(db.books[i])}
+    <div class="info"><div class="t">${esc(db.books[i].title)}</div>
+    <div class="s">지난번 ${md(s.date)}${s.p2 ? ` · ${esc(s.p2)}쪽까지` : ''}</div></div></li>`).join('');
+  $('#results').querySelectorAll('[data-i]').forEach(li => li.onclick = () => pickBook(results[+li.dataset.i]));
+}
+function closeSheet(){ $('#sheet').hidden = true; sheetCb = null; $('#sheet').classList.remove('detail'); $('#bookDetail').hidden = true; }
+// 책 하나의 쪽수·AR·완독·점수 (bi < 0 이면 새로 넣기)
+function openDetail(c, r, isbn, bi){
+  const b = db.books[isbn] || { isbn, title:'(알 수 없는 책)' }, video = c.kind === 'video', isNew = bi < 0;
+  const x = isNew ? { isbn, p1: video ? '' : lastPage(isbn, selDate), p2: '' } : { ...r.books[bi] };
+  let ar = b.ar || '', arShared = !!b.arShared;
+  $('#sheetTitle').textContent = c.name + (isNew ? ' 넣기' : ' 고치기');
+  $('#sheet').classList.add('detail'); $('#bookDetail').hidden = false; $('#sheet').hidden = false;
+  const box = $('#bookDetail');
+  const draw = () => {
+    box.innerHTML = `<div class="bd-book">${coverHtml(b)}<div><div class="t">${esc(b.title)}</div><div class="s">${esc([b.authors, b.publisher].filter(Boolean).join(' · '))}</div></div></div>
+      ${video ? '' : `<div class="bd-row"><span class="lb">읽은 쪽</span><input id="bdP1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작"><span>~</span><input id="bdP2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝"><span>쪽</span>
+        <button id="bdDone" class="chip${x.done ? ' on' : ''}">완독</button></div>`}
+      ${arOn(c) ? `<div class="bd-row"><span class="lb">AR</span><input id="bdAr" class="${arShared ? 'shared' : ''}" inputmode="decimal" maxlength="4" value="${esc(ar)}" placeholder="예: 3.2"><span class="hint" id="bdArHint">${arShared ? '다른 사람이 적은 값' : ''}</span></div>` : ''}
+      <div class="bd-row"><span class="lb">점수</span><div class="bd-score">${[5,4,3,2,1].map(n => `<button class="chip${+x.score === n ? ' on' : ''}" data-sc="${n}">${n}점</button>`).join('')}</div></div>
+      <button class="primary big" id="bdOk">${isNew ? '넣기' : '저장'}</button>
+      ${isNew ? '' : `<button class="ghost" id="bdDel">이 ${video ? '영상' : '책'} 빼기</button>`}`;
+    const v = id => { const el = $(id); return el ? el.value.trim() : ''; };
+    const keep = () => { if (!video) { x.p1 = v('#bdP1'); x.p2 = v('#bdP2'); } if (arOn(c)) ar = v('#bdAr').replace(/[^0-9.]/g, '').slice(0, 4); };
+    if ($('#bdDone')) $('#bdDone').onclick = () => { keep(); x.done = !x.done; if (!x.done) delete x.done; draw(); };
+    box.querySelectorAll('[data-sc]').forEach(el => el.onclick = () => { keep(); x.score = +x.score === +el.dataset.sc ? 0 : +el.dataset.sc; if (!x.score) delete x.score; draw(); });
+    if ($('#bdAr')) $('#bdAr').oninput = () => { arShared = false; $('#bdAr').classList.remove('shared'); $('#bdArHint').textContent = ''; };
+    $('#bdOk').onclick = () => {
+      keep();
+      if (arOn(c) && (ar !== (b.ar || '') || (!arShared && b.arShared))) {
+        if (ar) b.ar = ar; else delete b.ar; b.arT = Date.now();
+        if (arShared) b.arShared = true; else delete b.arShared;
+        if (ar && !arShared && window.Cloud && window.Cloud.arPut) window.Cloud.arPut(isbn, ar);
+      }
+      const item = Object.assign({ isbn, p1: x.p1 || '', p2: x.p2 || '' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {});
+      if (isNew) r.books.push(item); else r.books[bi] = item;
+      r.skip = false; dirty = true; closeSheet(); renderRows();
+    };
+    if ($('#bdDel')) $('#bdDel').onclick = () => { r.books.splice(bi, 1); dirty = true; closeSheet(); renderRows(); };
+  };
+  draw();
+  // AR이 비어 있으면 다른 사람이 적어 둔 값 찾기
+  if (arOn(c) && !ar && /^\d{13}$/.test(isbn) && window.Cloud && window.Cloud.arReady && window.Cloud.arReady())
+    window.Cloud.arGet(isbn).then(val => { if (!val || ar || !$('#bdAr') || $('#bdAr').value) return; ar = val; arShared = true; $('#bdAr').value = val; $('#bdAr').classList.add('shared'); $('#bdArHint').textContent = '다른 사람이 적은 값'; }).catch(() => {});
+}
 $('#sheetClose').onclick = closeSheet;
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 function pickBook(b){
@@ -493,11 +552,9 @@ function renderRows(){
       ${r.books.length ? `<div class="bk-list">
         <div class="bk-covers scroll">${r.books.map((x, bi) => `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
-          return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
-          ${x.done || c.kind === 'video' ? '' : `<span class="pages"><input data-bf="p1" inputmode="numeric" value="${esc(x.p1)}" placeholder="시작">~<input data-bf="p2" inputmode="numeric" value="${esc(x.p2)}" placeholder="끝">쪽</span>`}
-          ${arOn(c) ? `<span class="bk-ar" data-isbn="${esc(x.isbn)}"><span class="u">AR</span><input data-ar class="${b.arShared ? 'shared' : ''}" inputmode="decimal" maxlength="4" value="${esc(b.ar || '')}" placeholder="-" aria-label="AR"></span>` : ''}
-          ${c.kind === 'video' ? '' : `<button class="done${x.done ? ' on' : ''}" data-act="done" aria-pressed="${!!x.done}">완독</button>`}
-          <select class="score${+x.score ? ' on' : ''}" data-bf="score" aria-label="점수"><option value="">점수</option>${[5,4,3,2,1].map(n => `<option value="${n}"${+x.score === n ? ' selected' : ''}>${n}점</option>`).join('')}</select></div>`; }).join('')}
+          const info = [pagesTxt(x), arOn(c) && b.ar ? 'AR ' + b.ar : '', +x.score ? x.score + '점' : ''].filter(Boolean);
+          return `<button class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}" data-act="bkedit"><span class="bt">${esc(b.title)}</span>
+          <span class="bi">${info.length ? info.map(t => `<em>${esc(t)}</em>`).join('') : `<em class="none">${c.kind === 'video' ? '점수 넣기' : '쪽수·점수 넣기'}</em>`}<i>›</i></span></button>`; }).join('')}
       </div>` : ''}
       <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
@@ -546,7 +603,7 @@ function arFill(){
     window.Cloud.arGet(x.isbn).then(v => {
       if (!v || b.ar) return;
       b.ar = v; b.arShared = true; b.arT = Date.now(); persist();
-      for (const el of document.querySelectorAll(`.bk-ar[data-isbn="${CSS.escape(x.isbn)}"]`)) { const inp = el.querySelector('input'); inp.value = v; inp.classList.add('shared'); }
+      renderRows();
     }).catch(() => arAsked.delete(x.isbn));
   }
 }
@@ -565,13 +622,13 @@ $('#rows').addEventListener('click', e => {
   }
   if (act === 'skip') { r.skip = !r.skip; if (r.skip) { r.h = ''; r.m = ''; el.querySelector('[data-f=h]').value = ''; el.querySelector('[data-f=m]').value = ''; } dirty = true; refreshRow(id); }
   if (act === 'scan' || act === 'find') openSheet(c.name, book => {
-    db.books[book.isbn] = book; r.skip = false; dirty = true;
-    if (r.books.some(x => x.isbn === book.isbn)) toast(c.kind === 'video' ? '이미 추가한 영상이에요' : '이미 추가한 책이에요');
-    else r.books.push({ isbn: book.isbn, p1: c.kind === 'video' ? '' : lastPage(book.isbn, selDate), p2: '' });
-    renderRows();
-  }, act === 'scan', c.kind === 'video');
+    db.books[book.isbn] = book;
+    const bi = r.books.findIndex(x => x.isbn === book.isbn);
+    if (bi >= 0) toast(c.kind === 'video' ? '이미 추가한 영상이에요. 고칠 수 있어요' : '이미 추가한 책이에요. 고칠 수 있어요');
+    openDetail(c, r, book.isbn, bi);
+  }, act === 'scan', c.kind === 'video', c.id);
+  if (act === 'bkedit') openDetail(c, r, r.books[+btn.dataset.bi].isbn, +btn.dataset.bi);
   if (act === 'unbook') { r.books.splice(+btn.closest('[data-bi]').dataset.bi, 1); dirty = true; renderRows(); }
-  if (act === 'done') { const x = r.books[+btn.closest('[data-bi]').dataset.bi]; x.done = !x.done; if (!x.done) delete x.done; dirty = true; renderRows(); }
 });
 $('#pCancel').onclick = () => { loadRows(); renderRows(); toast('입력 전 상태로 되돌렸어요'); };
 $('#pSave').onclick = () => {

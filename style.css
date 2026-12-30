@@ -355,3 +355,56 @@ html:has(#v-set.active),body:has(#v-set.active){background:light-dark(#f3f3f4,#1
 .panel-bar button{min-height:38px;padding:0 16px;font-size:15px}
 .panel-bar #pDate{font-size:16px}
 #homeCal{margin-bottom:14px}
+/* 책 고르기: 이어서 읽기 목록 */
+.results .r-head{display:block;border:0;background:none;padding:10px 2px 4px;font-size:14px;font-weight:700;color:var(--ink);cursor:default}
+.results .r-head span{font-size:12px;font-weight:400;color:var(--sub);margin-left:6px}
+/* 오늘 탭: 입력칸·버튼은 작게, 책 정보가 돋보이게
+   (아이폰은 입력 글자가 16px보다 작으면 누를 때 화면이 확대돼서, 입력 글자는 16px 그대로 두고 칸만 줄임) */
+.cat-head{padding:3px 6px 0 14px}
+.cat-head b{font-size:15px}
+.cat-head .st{font-size:12px}
+.cat-head button{width:32px;min-height:32px}
+.cat-head button svg{width:18px;height:18px;stroke:var(--sub)}
+.time{padding:4px 12px 2px;gap:3px}
+.time input{width:38px;max-width:38px;min-height:26px;height:26px;padding:0 2px;border-radius:8px}
+.time .u{font-size:12px;margin-right:2px}
+.quick{gap:3px}
+.quick button{min-height:24px;height:24px;font-size:11.5px;border-radius:7px;color:var(--sub)}
+.quick button.skip.on{color:var(--card)}
+.bk-list{margin:2px 12px 4px}
+.bk-covers{gap:10px;padding:6px 2px 6px}
+.bk-cv img,.bk-cv .cover{width:52px;height:74px;border-radius:6px;box-shadow:0 2px 6px var(--shadow)}
+.bk-line{min-height:32px;gap:4px}
+.bk-line .bt{font-size:15px;font-weight:700}
+.bk-line .pages{font-size:11px;gap:2px}
+.bk-line .pages input,.bk-ar input{width:36px;height:24px;min-height:24px;padding:0 1px;border-radius:6px}
+.bk-line .done,.bk-line .score{min-height:24px;height:24px;font-size:11px;padding:0 6px;border-radius:12px}
+.bk-ar .u{font-size:11px}
+.cat textarea{padding:6px 14px 8px;min-height:44px}
+/* 책마다: 제목 한 줄, 그 아래에 쪽수·AR·완독·점수 */
+.bk-line{flex-wrap:wrap;row-gap:3px;padding:5px 0 6px}
+.bk-line .bt{flex:1 0 100%;white-space:normal;line-height:1.3}
+
+/* 오늘 탭 책 줄: 제목 + 적은 내용, 누르면 고치기 */
+button.bk-line{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:100%;text-align:left;border:0;border-top:1px dashed var(--line);border-radius:0;background:none;padding:6px 2px;min-height:0;height:auto}
+button.bk-line .bt{flex:none;white-space:normal;line-height:1.3}
+.bk-line .bi{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--sub)}
+.bk-line .bi em{font-style:normal}
+.bk-line .bi em + em::before{content:'·';margin-right:6px}
+.bk-line .bi em.none{color:var(--pink)}
+.bk-line .bi i{font-style:normal;margin-left:auto;font-size:16px;color:var(--sub)}
+/* 책 고르기 시트: 쪽수·점수 단계 */
+.sheet.detail .sheet-box > :not(.sheet-head):not(#bookDetail){display:none!important}
+.bd-book{display:flex;gap:12px;align-items:center;margin:4px 0 12px}
+.bd-book img,.bd-book .cover{width:60px;height:86px;flex:none;border-radius:6px;box-shadow:0 2px 6px var(--shadow)}
+.bd-book .t{font-size:17px;font-weight:700;line-height:1.3}
+.bd-book .s{font-size:13px;color:var(--sub);margin-top:3px}
+.bd-row{display:flex;align-items:center;gap:6px;margin:0 0 12px;flex-wrap:wrap}
+.bd-row .lb{width:48px;flex:none;font-size:14px;color:var(--sub)}
+.bd-row input{width:70px;margin:0;text-align:center;padding:6px 4px}
+.bd-row input.shared{border-style:dashed;color:var(--sub)}
+.bd-row .hint{font-size:12px;color:var(--sub)}
+.bd-score{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:34px;padding:0 12px;border-radius:17px;background:var(--card);color:var(--sub);font-size:14px}
+.chip.on{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:700}
+#bookDetail .ghost{width:100%;margin-top:8px;color:var(--danger)}
