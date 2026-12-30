@@ -383,3 +383,6 @@ html:has(#v-set.active),body:has(#v-set.active){background:light-dark(#f3f3f4,#1
 .bk-line .done,.bk-line .score{min-height:24px;height:24px;font-size:11px;padding:0 6px;border-radius:12px}
 .bk-ar .u{font-size:11px}
 .cat textarea{padding:6px 14px 8px;min-height:44px}
+/* 책마다: 제목 한 줄, 그 아래에 쪽수·AR·완독·점수 */
+.bk-line{flex-wrap:wrap;row-gap:3px;padding:5px 0 6px}
+.bk-line .bt{flex:1 0 100%;white-space:normal;line-height:1.3}
