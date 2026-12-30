@@ -440,3 +440,5 @@ button.bk-line .bt{flex:none;white-space:normal;line-height:1.3}
 /* 책 그림 줄 + 책 목록 + 내용 입력칸(기본 3줄) */
 .pic-ed{min-height:0;padding:6px 14px 4px}
 .cat textarea{min-height:0;height:auto;padding:8px 14px 10px;line-height:1.5}
+/* 시간 줄과 책 그림 칸 사이 구분선 */
+.pic-ed{border-top:1px dashed var(--line);margin:6px 12px 0;padding:8px 2px 4px}
