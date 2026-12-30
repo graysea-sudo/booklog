@@ -345,7 +345,7 @@ function renderTeam(){
     const parts = [fmtMin(r.minutes)]; if (list.length === 1 && (list[0].p1 || list[0].p2)) parts.push(`${list[0].p1||'?'}~${list[0].p2||'?'}쪽`); if (list.length > 1) parts.push(`${list.length}권`);
     return `<li>${pic}<div class="info"><div class="s"><span class="who">${esc(nameOf(r))}</span></div>
       <div class="t"><span class="tag" style="background:${esc(color)}">${esc(label)}</span>${esc(list.map(x => x.title).filter(Boolean).join(', '))}</div>
-      <div class="s">${esc(parts.join(' · '))}</div>${r.memo?`<div class="memo">${esc(r.memo)}</div>`:''}</div></li>`;
+      <div class="s">${esc(parts.join(' · '))}</div>${r.memo && r.memo.replace(/\[\[b:[^\]\s]+\]\]/g, '').trim() ? `<div class="memo">${esc(r.memo.replace(/\[\[b:[^\]\s]+\]\]/g, '').trim())}</div>` : ''}</div></li>`;
   }).join('') : '<li class="empty" style="display:block;border:0;background:none">이 날의 기록이 없습니다.</li>';
 }
 $('#tWho').onchange = e => { tWho = e.target.value; renderTeam(); };

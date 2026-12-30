@@ -109,6 +109,10 @@ function show(v){
 }
 $$('.tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
 const coverHtml = (b, cls='cover') => b && b.cover ? `<img class="${cls}" src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="${cls}">책</div>`;
+// 내용(메모) 안의 책 그림: 글자 사이에 [[b:책id]] 로 저장
+const BTOK = /\[\[b:([^\]\s]+)\]\]/g;
+const memoBooks = m => [...String(m || '').matchAll(BTOK)].map(x => x[1]);
+const memoPlain = m => String(m || '').replace(BTOK, '').replace(/\n{2,}/g, '\n').trim();
 const shortMin = t => t >= 60 ? Math.floor(t/60)+'h'+(t%60 ? t%60+'m' : '') : t+'m';
 
 /* ---------- ISBN ---------- */
@@ -329,10 +333,10 @@ function openDetail(c, r, isbn, bi){
         if (ar && !arShared && window.Cloud && window.Cloud.arPut) window.Cloud.arPut(isbn, ar);
       }
       const item = Object.assign({ isbn, p1: x.p1 || '', p2: x.p2 || '' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {});
-      if (isNew) r.books.push(item); else r.books[bi] = item;
+      if (isNew) { r.books.push(item); if (!memoBooks(r.memo).includes(isbn)) insertBookToken(c.id, r, isbn); } else r.books[bi] = item;
       r.skip = false; dirty = true; closeSheet(); renderRows();
     };
-    if ($('#bdDel')) $('#bdDel').onclick = () => { r.books.splice(bi, 1); dirty = true; closeSheet(); renderRows(); };
+    if ($('#bdDel')) $('#bdDel').onclick = () => { r.books.splice(bi, 1); r.memo = (r.memo || '').split(`[[b:${isbn}]]`).join('').replace(/\n{3,}/g, '\n\n'); dirty = true; closeSheet(); renderRows(); };
   };
   draw();
   // AR이 비어 있으면 다른 사람이 적어 둔 값 찾기
@@ -552,15 +556,65 @@ function renderRows(){
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
       ${r.books.length ? `<div class="bk-list">
-        <div class="bk-covers scroll">${r.books.map((x, bi) => `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>
+        ${r.books.some(x => !memoBooks(r.memo).includes(x.isbn)) ? `<div class="bk-covers scroll">${r.books.map((x, bi) => memoBooks(r.memo).includes(x.isbn) ? '' : `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>` : ''}
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
           const info = [pagesTxt(x), arOn(c) && b.ar ? 'AR ' + b.ar : '', +x.score ? x.score + '점' : ''].filter(Boolean);
           return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
           ${info.length ? `<span class="bi">${info.map(t => `<em>${esc(t)}</em>`).join('')}</span>` : ''}</div>`; }).join('')}
       </div>` : ''}
-      <textarea data-f="memo" rows="2"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
+      <div class="memo-ed" data-f="memo" contenteditable="true" role="textbox" aria-multiline="true"${tcStyle(c)} data-ph="${esc(c.name)} 내용을 입력해 주세요">${edHtml(r.memo)}</div></div>`;
   }).join('') + addCatHtml();
   renderChips(); arFill();
+}
+// 내용 칸 ↔ 저장 글자
+function edHtml(m){
+  if (!m) return '';
+  return String(m || '').split('\n').map(line => {
+    let h = '', last = 0;
+    for (const t of line.matchAll(BTOK)) {
+      h += esc(line.slice(last, t.index));
+      const b = db.books[t[1]] || { title:'' };
+      h += `<span class="mb" data-isbn="${esc(t[1])}" contenteditable="false">${coverHtml(b)}</span>`;
+      last = t.index + t[0].length;
+    }
+    h += esc(line.slice(last));
+    return `<div>${h || '<br>'}</div>`;
+  }).join('');
+}
+function edText(node){
+  let out = '';
+  const nl = () => { if (out && !out.endsWith('\n')) out += '\n'; };
+  const walk = n => {
+    for (const k of n.childNodes) {
+      if (k.nodeType === 3) { out += k.nodeValue.replace(/\u00a0/g, ' '); continue; }
+      if (k.nodeType !== 1) continue;
+      if (k.dataset && k.dataset.isbn) { out += `[[b:${k.dataset.isbn}]]`; continue; }
+      if (k.tagName === 'BR') { out += '\n'; continue; }
+      const block = /^(DIV|P|LI)$/.test(k.tagName);
+      if (block) nl();
+      walk(k);
+      if (block) nl();
+    }
+  };
+  walk(node);
+  return out.replace(/\n+$/, '');
+}
+// 내용 칸의 마지막 커서 위치(글자 수)를 항목별로 기억 → 책을 고르면 그 자리에 그림을 넣음
+const caretAt = {};
+document.addEventListener('selectionchange', () => {
+  const sel = getSelection(); if (!sel.rangeCount) return;
+  const ed = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)?.closest('.memo-ed'); if (!ed) return;
+  const rg = document.createRange(); rg.selectNodeContents(ed); rg.setEnd(sel.anchorNode, sel.anchorOffset);
+  const box = document.createElement('div'); box.appendChild(rg.cloneContents());
+  caretAt[ed.closest('.cat').dataset.c] = edText(box).length;
+});
+function insertBookToken(catId, r, isbn){
+  const m = r.memo || '', tok = `[[b:${isbn}]]`;
+  let at = caretAt[catId]; if (at == null || at > m.length) at = m.length;
+  const before = m.slice(0, at), after = m.slice(at);
+  const pre = before && !before.endsWith('\n') ? '\n' : '', post = after.startsWith('\n') ? '' : '\n';
+  r.memo = before + pre + tok + post + after;
+  caretAt[catId] = (before + pre + tok + post).length;
 }
 function refreshRow(id){ // 입력 중 포커스를 잃지 않게 상태 글자만 갱신
   const el = $(`.cat[data-c="${CSS.escape(id)}"]`); if (!el) return;
@@ -585,7 +639,7 @@ $('#rows').addEventListener('input', e => {
 });
 $('#rows').addEventListener('input', e => {
   const f = e.target.dataset.f, el = e.target.closest('.cat'); if (!f || !el) return;
-  const r = rows[el.dataset.c]; r[f] = e.target.value; dirty = true;
+  const r = rows[el.dataset.c]; r[f] = e.target.isContentEditable ? edText(e.target) : e.target.value; dirty = true;
   if ((f === 'h' || f === 'm') && rowMin(r)) r.skip = false;
   refreshRow(el.dataset.c);
 });
@@ -628,7 +682,7 @@ $('#rows').addEventListener('click', e => {
     const bi = r.books.findIndex(x => x.isbn === book.isbn);
     openDetail(c, r, book.isbn, bi);
   }, act === 'scan', c.kind === 'video', c.id);
-  if (act === 'unbook') { r.books.splice(+btn.closest('[data-bi]').dataset.bi, 1); dirty = true; renderRows(); }
+  if (act === 'unbook') { const ub = r.books[+btn.closest('[data-bi]').dataset.bi]; if (ub) r.memo = (r.memo || '').split(`[[b:${ub.isbn}]]`).join(''); r.books.splice(+btn.closest('[data-bi]').dataset.bi, 1); dirty = true; renderRows(); }
 });
 $('#pCancel').onclick = () => { loadRows(); renderRows(); toast('입력 전 상태로 되돌렸어요'); };
 $('#pSave').onclick = () => {
@@ -683,10 +737,10 @@ function dayData(date){
   const title = `${who}${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
   const items = cats.map(c => {
     const rs = recsOf(date, c.id), m = rs.reduce((a,r) => a + r.minutes, 0), r0 = rs[0] || {};
-    const books = m ? rs.flatMap(recBooks).map(x => ({ book: db.books[x.isbn] || { title:'(알 수 없는 책)' }, pages: pagesTxt(x), score: +x.score || 0 })) : [];
+    const books = m ? rs.flatMap(recBooks).map(x => ({ isbn: x.isbn, book: db.books[x.isbn] || { title:'(알 수 없는 책)' }, pages: pagesTxt(x), score: +x.score || 0 })) : [];
     return { name: c.name, color: c.color, textColor: c.textColor || '', minutes: m, status: m ? fmtMin(m) : (r0.skip ? '안 함' : '미입력'),
       books, memo: rs.map(r => r.memo).filter(Boolean).join('\n') };
-  }).filter(x => x.status !== '미입력' || x.memo);
+  }).filter(x => x.status !== '미입력' || memoPlain(x.memo) || memoBooks(x.memo).length);
   // 저장 안 된 다른 항목의 기록(지운 항목 등)도 합계에는 포함
   const total = db.records.filter(r => r.date === date && r.minutes > 0).reduce((a,r) => a + r.minutes, 0);
   return { title, items, total: fmtMin(total), totalMin: total };
@@ -697,7 +751,7 @@ function dayText(date){
   for (const x of t.items) {
     lines.push(`■ ${x.name} | ${x.status}`);
     for (const k of x.books) lines.push(`   《${k.book.title}》${k.book.authors ? ' (' + k.book.authors + ')' : ''}${k.pages ? ' ' + k.pages : ''}${k.score ? ' [' + k.score + '점]' : ''}`);
-    if (x.memo) lines.push(`   ${x.memo.replace(/\n/g, ' ')}`);
+    if (memoPlain(x.memo)) lines.push(`   ${memoPlain(x.memo).replace(/\n/g, ' ')}`);
   }
   lines.push(`합계 ${t.total}`);
   return lines.join('\n');
@@ -743,7 +797,20 @@ async function dayImage(date, noCovers){
   const t = dayData(date);
   const W = 1080, P = 48, FONT = '-apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
   const T = theme(), C = { pink:T.accent, soft:T.accentSoft, line:T.line, ink:T.ink, sub:T.sub, bg:T.bg, white:'#ffffff', off:'#bcaeb1', sun:T.sun };
-  if (!noCovers) await Promise.all(t.items.flatMap(x => x.books).map(async k => { k.img = await loadImg(k.book.cover); }));
+  // 내용(메모)을 글 줄과 그림 칸으로 나눔
+  for (const x of t.items) {
+    const inMemo = memoBooks(x.memo);
+    x.cover = x.books.filter(k => !inMemo.includes(k.isbn));
+    x.blocks = [];
+    for (const line of String(x.memo || '').split('\n')) {
+      let last = 0;
+      for (const tk of line.matchAll(BTOK)) { const tx = line.slice(last, tk.index).trim(); if (tx) x.blocks.push({ text: tx }); x.blocks.push({ book: db.books[tk[1]] || { title:'' } }); last = tk.index + tk[0].length; }
+      const tx = line.slice(last); if (tx.trim() || !x.blocks.length || x.blocks[x.blocks.length-1].text !== undefined) x.blocks.push({ text: tx.trim() });
+    }
+    while (x.blocks.length && x.blocks[x.blocks.length-1].text === '') x.blocks.pop();
+    while (x.blocks.length && x.blocks[0].text === '') x.blocks.shift();
+  }
+  if (!noCovers) await Promise.all([...t.items.flatMap(x => x.books), ...t.items.flatMap(x => x.blocks.filter(b => b.book))].map(async k => { k.img = await loadImg(k.book.cover); }));
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
   const innerW = W - P*2, bodyX = P + 28, bodyW = innerW - 56;
   // 1차: 높이 계산, 2차: 그리기
@@ -767,9 +834,9 @@ async function dayImage(date, noCovers){
       }
       y += 88;
       // 책들 / 메모: 표지는 가로로 나란히, 책은 한 줄씩 (제목 (쪽수))
-      if (x.books.length || x.memo) {
+      if (x.books.length || x.blocks.length) {
         const top = y, cw = 108, chh = 154, gap = 16, perRow = Math.max(1, Math.floor((bodyW + gap) / (cw + gap)));
-        const coverRows = x.books.length ? Math.ceil(x.books.length / perRow) : 0;
+        const coverRows = x.cover.length ? Math.ceil(x.cover.length / perRow) : 0;
         const coversH = coverRows ? coverRows * chh + (coverRows - 1) * gap + 22 : 0;
         ctx.font = `34px ${FONT}`;
         const BW = 86; // 점수 배지 자리
@@ -779,13 +846,15 @@ async function dayImage(date, noCovers){
           else ls.push(last, tail.trim());
           return ls; });
         const linesH = lines.reduce((s, l) => s + l.length * 46 + 8, 0);
-        ctx.font = `30px ${FONT}`; const ml = x.memo ? wrapLines(ctx, x.memo, bodyW) : [];
-        const memoH = ml.length ? ml.length * 42 + (x.books.length ? 14 : 0) : 0;
+        ctx.font = `30px ${FONT}`;
+        const ml = x.blocks.flatMap(bk => bk.book ? [{ book: bk.book, img: bk.img }] : (bk.text ? wrapLines(ctx, bk.text, bodyW) : ['']));
+        const IMH = 210; // 내용 안 그림 높이
+        const memoH = ml.length ? ml.reduce((a, l) => a + (typeof l === 'string' ? 42 : IMH + 12), 0) + (x.books.length ? 14 : 0) : 0;
         const h = 28 + coversH + linesH + memoH + 22;
         card(P, top, innerW, h, C.white);
         if (draw) {
           let by = top + 28;
-          x.books.forEach((k, n) => {
+          x.cover.forEach((k, n) => {
             const cx = bodyX + (n % perRow) * (cw + gap), cy = by + Math.floor(n / perRow) * (chh + gap), img = k.img;
             if (img) { const r = Math.min(cw / img.width, chh / img.height), dw = img.width*r, dh = img.height*r; ctx.drawImage(img, cx + (cw-dw)/2, cy + (chh-dh), dw, dh); }
             else { ctx.fillStyle = C.soft; ctx.fillRect(cx, cy, cw, chh); ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('책', cx + cw/2, cy + chh/2); ctx.textAlign = 'left'; }
@@ -807,7 +876,14 @@ async function dayImage(date, noCovers){
             });
             by += 8;
           });
-          if (ml.length) { if (x.books.length) by += 14; ctx.fillStyle = x.textColor || C.ink; ctx.font = `30px ${FONT}`; for (const l of ml) { ctx.fillText(l, bodyX, by); by += 42; } }
+          if (ml.length) { if (x.books.length) by += 14; ctx.font = `30px ${FONT}`;
+            for (const l of ml) {
+              if (typeof l === 'string') { ctx.fillStyle = x.textColor || C.ink; ctx.fillText(l, bodyX, by); by += 42; continue; }
+              const img = l.img, iw = Math.round(IMH * 0.7);
+              if (img) { const r = Math.min(iw / img.width, IMH / img.height); ctx.drawImage(img, bodyX, by, img.width*r, img.height*r); }
+              else { ctx.fillStyle = C.soft; ctx.fillRect(bodyX, by, iw, IMH); ctx.fillStyle = C.sub; ctx.font = `26px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('책', bodyX + iw/2, by + IMH/2); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = `30px ${FONT}`; }
+              by += IMH + 12;
+            } }
         }
         y += h;
       }
