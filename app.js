@@ -340,7 +340,8 @@ function openDetail(c, r, isbn, bi){
         if (ar && !arShared && window.Cloud && window.Cloud.arPut) window.Cloud.arPut(isbn, ar);
       }
       const item = Object.assign({ isbn, p1: x.p1 || '', p2: x.p2 || '' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}, !isNew && r.books[bi] && r.books[bi].note ? { note:r.books[bi].note } : {});
-      if (isNew) { r.books.push(item); if (!memoBooks(r.pics).includes(isbn)) insertBookToken(c.id, r, isbn); } else r.books[bi] = item;
+      if (isNew) r.books.push(item); else r.books[bi] = item;
+      if (!memoBooks(r.pics).includes(isbn)) insertBookToken(c.id, r, isbn); // 그림을 지웠던 책을 다시 고르면 커서 자리에 다시 넣음
       r.skip = false; dirty = true; closeSheet(); renderRows();
     };
     if ($('#bdDel')) $('#bdDel').onclick = () => { r.books.splice(bi, 1); r.pics = (r.pics || '').split(`[[b:${isbn}]]`).join('').replace(/\n{2,}/g, '\n').trim(); dirty = true; closeSheet(); renderRows(); };
