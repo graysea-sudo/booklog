@@ -108,7 +108,14 @@ function show(v){
   window.scrollTo(0,0);
 }
 $$('.tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
-const coverHtml = (b, cls='cover') => b && b.cover ? `<img class="${cls}" src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="${cls}">책</div>`;
+// 카카오 썸네일은 표지 비율이 다르면 흰 여백을 붙여 줌 → 원본 그림 주소를 쓰고, 안 열리면 썸네일로
+function coverSrc(u){
+  const m = /^https?:\/\/search\d*\.kakaocdn\.net\/thumb\/[^?]*\?.*?fname=([^&]+)/.exec(u || '');
+  if (!m) return u || '';
+  try { return decodeURIComponent(m[1]).replace(/^http:/, 'https:'); } catch { return u; }
+}
+const coverFb = u => coverSrc(u) !== u ? ` onerror="if(this.src!==this.dataset.fb)this.src=this.dataset.fb" data-fb="${esc(u)}"` : '';
+const coverHtml = (b, cls='cover') => b && b.cover ? `<img class="${cls}" src="${esc(coverSrc(b.cover))}"${coverFb(b.cover)} alt="" referrerpolicy="no-referrer">` : `<div class="${cls}">책</div>`;
 // 내용(메모) 안의 책 그림: 글자 사이에 [[b:책id]] 로 저장
 const BTOK = /\[\[b:([^\]\s]+)\]\]/g;
 const memoBooks = m => [...String(m || '').matchAll(BTOK)].map(x => x[1]);
@@ -560,9 +567,8 @@ function renderRows(){
       ${r.books.length ? `<div class="bk-list">
         ${r.books.some(x => !memoBooks(r.pics).includes(x.isbn)) ? `<div class="bk-covers scroll">${r.books.map((x, bi) => memoBooks(r.pics).includes(x.isbn) ? '' : `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>` : ''}
         ${r.books.map((x, bi) => { const b = db.books[x.isbn] || { title:'(알 수 없는 책)' };
-          const info = [pagesTxt(x), arOn(c) && b.ar ? 'AR ' + b.ar : '', +x.score ? x.score + '점' : ''].filter(Boolean);
-          return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}</span>
-          ${info.length ? `<span class="bi">${info.map(t => `<em>${esc(t)}</em>`).join('')}</span>` : ''}</div>`; }).join('')}
+          const pg = x.done ? '' : pagesTxt(x), info = [arOn(c) && b.ar ? 'AR ' + b.ar : '', +x.score ? x.score + '점' : ''].filter(Boolean);
+          return `<div class="bk-line${x.done ? ' is-done' : ''}" data-bi="${bi}"><span class="bt">${esc(b.title)}${pg ? ` <span class="pg">(${esc(pg)})</span>` : ''}${info.map(t => ` <em>${esc(t)}</em>`).join('')}</span><input class="bnote" data-bf="note" value="${esc(x.note || '')}" aria-label="이 책 내용"></div>`; }).join('')}
       </div>` : ''}
       <textarea data-f="memo" rows="3"${tcStyle(c)} placeholder="${esc(c.name)} 내용을 입력해 주세요">${esc(r.memo)}</textarea></div>`;
   }).join('') + addCatHtml();
@@ -588,7 +594,7 @@ function edHtml(m){
     for (const t of line.matchAll(BTOK)) {
       h += esc(line.slice(last, t.index));
       const b = db.books[t[1]] || { title:'' };
-      h += `<img class="mb" data-isbn="${esc(t[1])}" src="${esc(b.cover || NOCOVER)}" alt="" referrerpolicy="no-referrer">`;
+      h += `<img class="mb" data-isbn="${esc(t[1])}" src="${esc(coverSrc(b.cover) || NOCOVER)}"${b.cover ? coverFb(b.cover) : ''} alt="" referrerpolicy="no-referrer">`;
       last = t.index + t[0].length;
     }
     h += esc(line.slice(last));
@@ -734,7 +740,7 @@ $('#pSave').onclick = () => {
     const rec = { id: base.id, created: base.created, date: selDate, cat: c.id, catName: c.name, type: c.kind === 'book' ? 'book' : 'study',
       minutes: m, skip: !m && r.skip, memo: joinMemo(r.pics, r.memo) };
     if ((c.kind === 'book' || c.kind === 'video') && r.books.length) {
-      rec.books = r.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}));
+      rec.books = r.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}, x.note && x.note.trim() ? { note:x.note.trim().slice(0, 300) } : {}));
       rec.isbn = rec.books[0].isbn; rec.p1 = rec.books[0].p1; rec.p2 = rec.books[0].p2; // 예전 버전과 호환
     }
     if (c.kind !== 'book') rec.subject = c.name;

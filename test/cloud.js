@@ -42,7 +42,7 @@ function toRemote(rec, kid = A.kidId, kidName = A.kidName, books = A.db.books){
     out.book = { title:b.title||'', authors:b.authors||'', publisher:b.publisher||'', cover:b.cover||'', pubDate:b.pubDate||'' };
   }
   if (Array.isArray(rec.books)) out.books = rec.books.map(x => { const b = db.books[x.isbn] || {};
-    return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', done:!!x.done, score:+x.score||0, title:b.title||'', authors:b.authors||'', cover:b.cover||'', video:!!b.video, ar:b.ar||'', arT:+b.arT||0 }; });
+    return { isbn:x.isbn, p1:x.p1||'', p2:x.p2||'', done:!!x.done, score:+x.score||0, note:x.note||'', title:b.title||'', authors:b.authors||'', cover:b.cover||'', video:!!b.video, ar:b.ar||'', arT:+b.arT||0 }; });
   out.uid = state.user.uid;
   out.name = state.profile && state.profile.name || '';
   out.kid = kid || 'k0'; out.kidName = kidName || '';
@@ -66,7 +66,7 @@ function fromRemote(r, db){
       const b = db.books[x.isbn]; // AR 지수: 더 나중에 고친 값
       if (b && +x.arT > (+b.arT || 0)) { if (x.ar) b.ar = x.ar; else delete b.ar; b.arT = +x.arT; arChanged = true; }
     }
-    rec.books = rec.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}));
+    rec.books = rec.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}, x.note ? { note:String(x.note) } : {}));
   }
   return rec;
 }
