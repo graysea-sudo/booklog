@@ -339,7 +339,7 @@ function openDetail(c, r, isbn, bi){
         if (arShared) b.arShared = true; else delete b.arShared;
         if (ar && !arShared && window.Cloud && window.Cloud.arPut) window.Cloud.arPut(isbn, ar);
       }
-      const item = Object.assign({ isbn, p1: x.p1 || '', p2: x.p2 || '' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {});
+      const item = Object.assign({ isbn, p1: x.p1 || '', p2: x.p2 || '' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}, !isNew && r.books[bi] && r.books[bi].note ? { note:r.books[bi].note } : {});
       if (isNew) { r.books.push(item); if (!memoBooks(r.pics).includes(isbn)) insertBookToken(c.id, r, isbn); } else r.books[bi] = item;
       r.skip = false; dirty = true; closeSheet(); renderRows();
     };
@@ -537,7 +537,7 @@ function loadRows(){
     const m = rs.reduce((a,r)=>a+r.minutes,0);
     const books = rs.flatMap(recBooks).map(x => ({...x}));
     const sp = splitMemo(rs.map(r=>r.memo).filter(Boolean).join('\n'));
-    rows[c.id] = { h: m ? Math.floor(m/60) : '', m: m ? m%60 : '', memo: sp.text, pics: sp.pics, books, skip: !!r0.skip, saved: rs.length > 0 };
+    rows[c.id] = { h: m ? Math.floor(m/60) : '', m: m ? m%60 : '', memo: sp.text, pics: sp.pics, pre: sp.pre, books, skip: !!r0.skip, saved: rs.length > 0 };
   }
 }
 function rowMin(r){ return (+r.h||0)*60 + (+r.m||0); }
@@ -563,6 +563,7 @@ function renderRows(){
       <div class="time"><input data-f="h" type="number" inputmode="numeric" min="0" max="23" value="${esc(r.h)}"><span class="u">h</span>
         <input data-f="m" type="number" inputmode="numeric" min="0" max="59" value="${esc(r.m)}"><span class="u">m</span>
         <div class="quick"><button data-add="5">5m</button><button data-add="15">15m</button><button data-add="30">30m</button><button data-add="60">1h</button><button class="skip${r.skip?' on':''}" data-act="skip">안함</button></div></div>
+      ${r.pre ? `<textarea data-f="pre" rows="2"${tcStyle(c)}>${esc(r.pre)}</textarea>` : ''}
       ${r.pics ? `<div class="memo-ed pic-ed" data-f="pics" contenteditable="true" role="textbox" aria-label="책 그림 (엔터로 줄 바꾸기)">${edHtml(r.pics)}</div>` : ''}
       ${r.books.length ? `<div class="bk-list">
         ${r.books.some(x => !memoBooks(r.pics).includes(x.isbn)) ? `<div class="bk-covers scroll">${r.books.map((x, bi) => memoBooks(r.pics).includes(x.isbn) ? '' : `<div class="bk-cv" data-bi="${bi}">${coverHtml(db.books[x.isbn] || { title:'' })}<button class="x" data-act="unbook" aria-label="책 빼기">✕</button></div>`).join('')}</div>` : ''}
@@ -575,16 +576,18 @@ function renderRows(){
   renderChips(); arFill();
 }
 // 저장 글자(memo) = 책 그림 줄(그림만 있는 줄) + 글. 글이 섞인 줄의 그림은 그림 줄로 옮기고 글은 그대로 둠
+// 첫 그림 줄보다 먼저 적은 글은 pre(그림 위 글)로 따로 둠
 function splitMemo(m){
-  const pics = [], text = [];
+  const pics = [], text = [], pre = [];
   for (const line of String(m || '').split('\n')) {
     const toks = line.match(BTOK) || [], rest = line.replace(BTOK, '');
     if (toks.length) pics.push(toks.join(''));
-    if (!toks.length || rest.trim()) text.push(toks.length ? rest.trim() : line);
+    if (!toks.length || rest.trim()) (pics.length ? text : pre).push(toks.length ? rest.trim() : line);
   }
-  return { pics: pics.join('\n'), text: text.join('\n').replace(/^\n+|\n+$/g, '') };
+  const trim = a => a.join('\n').replace(/^\n+|\n+$/g, '');
+  return pics.length ? { pre: trim(pre), pics: pics.join('\n'), text: trim(text) } : { pre: '', pics: '', text: trim(pre) };
 }
-const joinMemo = (pics, text) => [String(pics || '').trim(), String(text || '').trim()].filter(Boolean).join('\n');
+const joinMemo = (pics, text, pre) => [String(pre || '').trim(), String(pics || '').trim(), String(text || '').trim()].filter(Boolean).join('\n');
 // 내용 칸 ↔ 저장 글자
 const NOCOVER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="70" height="100"><rect width="70" height="100" fill="#e6e2d8"/><text x="35" y="55" font-size="16" text-anchor="middle" fill="#8a8a8a">책</text></svg>');
 function edHtml(m){
@@ -626,6 +629,13 @@ document.addEventListener('selectionchange', () => {
   const n = sel.anchorNode, ed = n && (n.nodeType === 1 ? n : n.parentElement)?.closest('.memo-ed'); if (!ed) return;
   caretRange[ed.closest('.cat').dataset.c] = sel.getRangeAt(0).cloneRange();
 });
+// 마지막으로 쓴 칸이 아래 내용 칸이면 그 커서 자리를 기억
+const lastField = {}, memoAt = {};
+document.addEventListener('focusin', e => {
+  const el = e.target.closest && e.target.closest('.cat'); if (!el) return;
+  if (e.target.matches('textarea[data-f=memo]')) lastField[el.dataset.c] = 'memo';
+  else if (e.target.closest('.pic-ed')) lastField[el.dataset.c] = 'pics';
+});
 // 기억한 자리에 표시 글자를 잠깐 넣어서 저장 글자에서 몇 번째인지 셈
 function caretOffset(catId){
   const rg = caretRange[catId], ed = $(`.cat[data-c="${CSS.escape(catId)}"] .pic-ed`);
@@ -638,6 +648,15 @@ function caretOffset(catId){
 }
 function insertBookToken(catId, r, isbn){
   const m = r.pics || '', tok = `[[b:${isbn}]]`;
+  // 그림이 아직 없고 내용 칸에 커서가 있었으면: 커서 앞 글은 그림 위로, 뒤 글은 아래 내용 칸에 그대로
+  if (!m && memoAt[catId] != null) {
+    const t = r.memo || '', k = Math.min(memoAt[catId], t.length);
+    const before = t.slice(0, k).replace(/\s+$/, ''), after = t.slice(k).replace(/^\n+/, '');
+    delete memoAt[catId];
+    if (before) { r.pre = [String(r.pre || '').trim(), before].filter(Boolean).join('\n'); r.memo = after; }
+    r.pics = tok; caretAt[catId] = tok.length; delete caretRange[catId]; return;
+  }
+  delete memoAt[catId];
   let at = caretAt[catId]; if (at == null) at = m.length;
   // 커서가 줄 끝(그림 뒤)에 있으면 같은 줄에 나란히 붙임
   // 엔터만 치고 끝난 빈 줄은 저장 글자에 없으니 줄바꿈을 채워 줌
@@ -707,7 +726,11 @@ $('#rows').addEventListener('click', e => {
     const d = dirty; saveCats(); dirty = d; renderRows(); renderCal(); return;
   }
   if (act === 'skip') { r.skip = !r.skip; if (r.skip) { r.h = ''; r.m = ''; el.querySelector('[data-f=h]').value = ''; el.querySelector('[data-f=m]').value = ''; } dirty = true; refreshRow(id); }
-  if (act === 'scan' || act === 'find') { const off = caretOffset(c.id); if (off != null) caretAt[c.id] = off; }
+  if (act === 'scan' || act === 'find') {
+    const ta = el.querySelector('textarea[data-f=memo]');
+    if (lastField[id] === 'memo' && ta) { memoAt[id] = ta.selectionStart; delete caretAt[id]; }
+    else { delete memoAt[id]; const off = caretOffset(c.id); if (off != null) caretAt[c.id] = off; }
+  }
   if (act === 'scan' || act === 'find') openSheet(c.name, book => {
     db.books[book.isbn] = book;
     const bi = r.books.findIndex(x => x.isbn === book.isbn);
@@ -720,7 +743,7 @@ $('#pSave').onclick = () => {
   // 책·영상이나 내용을 넣었는데 시간이 없으면 저장하지 않고 시간을 먼저 받기 ("안함"은 시간 입력한 것으로 봄)
   for (const c of cats) {
     const r = rows[c.id];
-    if (!rowMin(r) && !r.skip && (r.books.length || (r.memo || '').trim() || (r.pics || '').trim())) {
+    if (!rowMin(r) && !r.skip && (r.books.length || (r.memo || '').trim() || (r.pre || '').trim() || (r.pics || '').trim())) {
       toast(`${c.name} 시간을 입력해 주세요 (안 했으면 "안함")`);
       const el = $(`.cat[data-c="${CSS.escape(c.id)}"]`);
       if (el) { el.scrollIntoView({ behavior:'smooth', block:'center' }); el.classList.add('need'); setTimeout(() => el.classList.remove('need'), 1600); el.querySelector('[data-f=h]').focus({ preventScroll:true }); }
@@ -738,7 +761,7 @@ $('#pSave').onclick = () => {
     }
     const base = old[0] || { id: Date.now().toString(36) + Math.random().toString(36).slice(2,6), created: Date.now() };
     const rec = { id: base.id, created: base.created, date: selDate, cat: c.id, catName: c.name, type: c.kind === 'book' ? 'book' : 'study',
-      minutes: m, skip: !m && r.skip, memo: joinMemo(r.pics, r.memo) };
+      minutes: m, skip: !m && r.skip, memo: joinMemo(r.pics, r.memo, r.pre) };
     if ((c.kind === 'book' || c.kind === 'video') && r.books.length) {
       rec.books = r.books.map(x => Object.assign({ isbn:x.isbn, p1:x.p1||'', p2:x.p2||'' }, x.done ? { done:true } : {}, +x.score ? { score:+x.score } : {}, x.note && x.note.trim() ? { note:x.note.trim().slice(0, 300) } : {}));
       rec.isbn = rec.books[0].isbn; rec.p1 = rec.books[0].p1; rec.p2 = rec.books[0].p2; // 예전 버전과 호환
